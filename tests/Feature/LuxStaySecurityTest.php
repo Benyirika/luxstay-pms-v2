@@ -21,15 +21,24 @@ class LuxStaySecurityTest extends TestCase
         Role::firstOrCreate(['name' => 'recepcion', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'housekeeping', 'guard_name' => 'web']);
     }
-
     public function test_csrf_protection_blocks_post_without_token(): void
     {
-        $response = $this->post('/login', [
-            'email'    => 'admin@luxstay.com',
-            'password' => 'LuxStay2026!',
-        ]);
+        $this->expectException(\Illuminate\Session\TokenMismatchException::class);
 
-        $response->assertStatus(419);
+        app()->detectEnvironment(fn () => 'production');
+
+        try {
+            $request = \Illuminate\Http\Request::create('/login', 'POST', [
+                'email'    => 'admin@luxstay.com',
+                'password' => 'LuxStay2026!',
+            ]);
+            $request->setLaravelSession($this->app['session']->driver());
+
+            $middleware = app(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class);
+            $middleware->handle($request, fn () => response('OK'));
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
     }
 
     public function test_brute_force_login_triggers_429_too_many_requests(): void
