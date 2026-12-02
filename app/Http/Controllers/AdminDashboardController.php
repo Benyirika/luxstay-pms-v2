@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use App\Domain\Hotel\Models\ExtraService;
 
 class AdminDashboardController extends Controller
 {
@@ -243,5 +244,72 @@ class AdminDashboardController extends Controller
     public function liveRatesJson(Request $request, SunatExchangeRateService $sunatService): JsonResponse
     {
         return response()->json($sunatService->fetchLiveProposal($request->boolean('force')));
+    }
+    public function extraServices(): View
+    {
+        $services = ExtraService::orderBy('category')->orderBy('name')->get();
+
+        return view('admin.extra-services', compact('services'));
+    }
+
+  public function storeExtraService(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name'         => ['required', 'string', 'max:120'],
+            'category'     => ['required', 'string', 'max:60'],
+            'price_pen'    => ['required', 'numeric', 'min:0', 'max:9999'],
+            'limit_type'   => ['required', 'in:fixed,per_night,per_guest_night'],
+            'max_quantity' => ['required', 'integer', 'min:1', 'max:50'],
+            'is_active'    => ['nullable', 'boolean'],
+        ]);
+
+        ExtraService::create([
+            'name'         => trim($validated['name']),
+            'category'     => trim($validated['category']),
+            'price_pen'    => $validated['price_pen'],
+            'limit_type'   => $validated['limit_type'],
+            'max_quantity' => (int) $validated['max_quantity'],
+            'is_active'    => $request->boolean('is_active', true),
+        ]);
+
+        return back()->with('success', "Servicio extra '{$validated['name']}' creado correctamente.");
+    }
+
+   public function updateExtraService(Request $request, ExtraService $extraService): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name'         => ['required', 'string', 'max:120'],
+            'category'     => ['required', 'string', 'max:60'],
+            'price_pen'    => ['required', 'numeric', 'min:0', 'max:9999'],
+            'limit_type'   => ['required', 'in:fixed,per_night,per_guest_night'],
+            'max_quantity' => ['required', 'integer', 'min:1', 'max:50'],
+            'is_active'    => ['required', 'boolean'],
+        ]);
+
+        $extraService->update([
+            'name'         => trim($validated['name']),
+            'category'     => trim($validated['category']),
+            'price_pen'    => $validated['price_pen'],
+            'limit_type'   => $validated['limit_type'],
+            'max_quantity' => (int) $validated['max_quantity'],
+            'is_active'    => (bool) $validated['is_active'],
+        ]);
+
+        return back()->with('success', "Servicio '{$extraService->name}' actualizado.");
+    }
+
+    public function destroyExtraService(ExtraService $extraService): RedirectResponse
+    {
+        $inUse = DB::table('reservation_extra_services')->where('extra_service_id', $extraService->id)->exists();
+
+        if ($inUse) {
+            $extraService->update(['is_active' => false]);
+            return back()->with('success', "El servicio tiene historial en reservas previas; se marcó como INACTIVO para ocultarlo del catálogo.");
+        }
+
+        $name = $extraService->name;
+        $extraService->delete();
+
+        return back()->with('success', "Servicio '{$name}' eliminado permanentemente.");
     }
 }

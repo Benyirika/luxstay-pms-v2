@@ -54,6 +54,23 @@ class ReservationService
     {
         return DB::transaction(function () use ($reservation, $extraServiceId, $quantity, $stage, $userId) {
             $service = ExtraService::findOrFail($extraServiceId);
+
+            $nights = max(1, (int) $reservation->check_in_at->copy()->startOfDay()->diffInDays($reservation->check_out_at->copy()->startOfDay()));
+            $totalGuests = max(1, (int) $reservation->adults_count + (int) $reservation->children_count);
+            $maxAllowed = $service->maxAllowedFor($nights, $totalGuests);
+
+            $alreadyOrdered = (int) DB::table('reservation_extra_services')
+                ->where('reservation_id', $reservation->id)
+                ->where('extra_service_id', $service->id)
+                ->sum('quantity');
+
+            if (($alreadyOrdered + $quantity) > $maxAllowed) {
+                $remaining = max(0, $maxAllowed - $alreadyOrdered);
+                throw new InvalidArgumentException(
+                    "Límite excedido para '{$service->name}' ({$service->limitDescription()}): esta reserva de {$nights} noche(s) permite máximo {$maxAllowed} unidad(es) en total (ya tiene {$alreadyOrdered}, solo puedes agregar {$remaining} más)."
+                );
+            }
+
             $subtotal = round((float) $service->price_pen * $quantity, 2);
 
             $reservation->extraServices()->attach($service->id, [

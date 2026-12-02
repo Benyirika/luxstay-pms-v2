@@ -8,23 +8,41 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Laravel\Socialite\Facades\Socialite;
 
 class ClientAuthController extends Controller
 {
     public function register(Request $request): RedirectResponse
     {
+        $docType = strtoupper($request->input('document_type', 'DNI'));
+
+        $docRules = match ($docType) {
+            'DNI'   => ['required', 'regex:/^[0-9]{8}$/'],
+            default => ['required', 'regex:/^[A-Za-z0-9]{6,12}$/'],
+        };
+
         $validated = $request->validate([
-            'name'            => ['required', 'string', 'max:120'],
+            'name'            => ['required', 'string', 'min:4', 'max:120'],
+            'document_type'   => ['required', Rule::in(['DNI', 'PASAPORTE', 'CE'])],
+            'document_number' => $docRules,
+            'nationality'     => ['required', 'string', 'min:3', 'max:80'],
             'email'           => ['required', 'email', 'max:150', 'unique:users,email'],
-            'document_number' => ['required', 'string', 'max:20'],
             'password'        => ['required', 'string', 'min:6', 'confirmed'],
+        ], [
+            'document_number.regex' => $docType === 'DNI'
+                ? 'El DNI peruano debe tener exactamente 8 dígitos numéricos.'
+                : 'El Pasaporte o Carné de Extranjería debe tener entre 6 y 12 caracteres alfanuméricos.',
         ]);
 
+        // Guardar en sesión tipo y nacionalidad para bloquearlos en el paso 4
+        $request->session()->put('client_doc_type', $validated['document_type']);
+        $request->session()->put('client_nationality', trim($validated['nationality']));
+
         $user = User::create([
-            'name'            => $validated['name'],
-            'email'           => $validated['email'],
-            'document_number' => $validated['document_number'],
+            'name'            => trim($validated['name']),
+            'email'           => strtolower(trim($validated['email'])),
+            'document_number' => strtoupper(trim($validated['document_number'])),
             'password'        => Hash::make($validated['password']),
             'is_active'       => true,
         ]);
@@ -32,7 +50,8 @@ class ClientAuthController extends Controller
         $user->assignRole('cliente');
         Auth::login($user);
 
-        return redirect()->route('public.booking')->with('success', "¡Bienvenido a LuxStay, {$user->name}! Tu cuenta ha sido creada.");
+        return redirect()->route('public.booking', ['resume_step' => 4])
+            ->with('success', "¡Bienvenido {$user->name}! Tu cuenta fue creada. Completa el Paso 4 para enviar tu reserva.");
     }
 
     public function login(Request $request): RedirectResponse
@@ -48,7 +67,8 @@ class ClientAuthController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->route('public.booking')->with('success', 'Sesión iniciada correctamente.');
+        return redirect()->route('public.booking', ['resume_step' => 4])
+            ->with('success', 'Sesión iniciada correctamente. Continuamos en el Paso 4.');
     }
 
     public function redirectToGoogle(): RedirectResponse
@@ -80,6 +100,7 @@ class ClientAuthController extends Controller
 
         Auth::login($user, true);
 
-        return redirect()->route('public.booking')->with('success', "¡Bienvenido {$user->name} vía Google!");
+        return redirect()->route('public.booking', ['resume_step' => 4])
+            ->with('success', "¡Bienvenido {$user->name} vía Google!");
     }
 }

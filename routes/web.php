@@ -35,6 +35,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/divisas', [AdminDashboardController::class, 'rates'])->name('rates.index');
     Route::post('/divisas', [AdminDashboardController::class, 'storeRate'])->name('rates.store');
     Route::get('/divisas/live', [AdminDashboardController::class, 'liveRatesJson'])->name('rates.live');
+    Route::get('/servicios-extra', [AdminDashboardController::class, 'extraServices'])->name('extras.index');
+    Route::post('/servicios-extra', [AdminDashboardController::class, 'storeExtraService'])->name('extras.store');
+    Route::put('/servicios-extra/{extraService}', [AdminDashboardController::class, 'updateExtraService'])->name('extras.update');
+    Route::delete('/servicios-extra/{extraService}', [AdminDashboardController::class, 'destroyExtraService'])->name('extras.destroy');
 });
 
 // Rutas Operativas Recepción + Admin
@@ -45,6 +49,7 @@ Route::middleware(['auth', 'role:admin|recepcion'])->group(function () {
     Route::get('/reservas', [ReservationController::class, 'index'])->name('reservations.index');
     Route::get('/reservas/nueva', [ReservationController::class, 'create'])->name('reservations.create');
     Route::post('/reservas', [ReservationController::class, 'store'])->name('reservations.store');
+    Route::post('/reservas/{reservation}/confirmar', [ReservationController::class, 'confirmPreReservation'])->name('reservations.confirm');
     Route::get('/reservas/{reservation}', [ReservationController::class, 'show'])->name('reservations.show');
 
     Route::post('/reservas/{reservation}/extras', [ReservationController::class, 'addExtra'])->name('reservations.extras.store');

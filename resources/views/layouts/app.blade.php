@@ -50,7 +50,7 @@
         </div>
     </header>
 
-    <!-- Barra de Navegación Operativa según Rol -->
+<!-- Barra de Navegación Operativa según Rol -->
     @auth
     <nav class="bg-white border-b border-slate-200 px-4 lg:px-8 py-2 flex flex-wrap gap-2 shadow-xs">
         @role('admin')
@@ -68,6 +68,9 @@
                         <span class="relative inline-flex rounded-full h-3 w-3 bg-rose-600"></span>
                     </span>
                 @endif
+            </a>
+            <a href="{{ route('admin.extras.index') }}" class="btn btn-sm {{ request()->routeIs('admin.extras.*') ? 'btn-neutral' : 'btn-ghost' }}">
+                <i data-lucide="concierge-bell" class="w-4 h-4"></i> Servicios Extra
             </a>
         @endrole
 

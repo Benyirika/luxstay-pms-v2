@@ -69,24 +69,24 @@ class DemoDataSeeder extends Seeder
         $eurSell = $eurRate ? (float) $eurRate->sell_rate : 3.8819;
 
         $guestsData = [
-            ['Carlos Mendoza Quispe', 'DNI', '45891230', 'Peruana', '984112233', 'carlos.mendoza@correo.pe'],
-            ['Sophie Laurent', 'PASAPORTE', 'FR8945120', 'Francesa', '+33612457890', 'sophie.laurent@travel.fr'],
-            ['Liam O’Connor', 'PASAPORTE', 'IE5541298', 'Irlandesa', '+35387123456', 'liam.oconnor@dublin.ie'],
-            ['Valeria Rojas Huamán', 'DNI', '71234589', 'Peruana', '951223344', 'valeria.rojas@gmail.com'],
-            ['Mateusz Kowalski', 'PASAPORTE', 'PL7741256', 'Polaca', '+48501234567', 'm.kowalski@warsaw.pl'],
-            ['Camila Fernández Torres', 'DNI', '47851236', 'Peruana', '987654321', 'camila.ft@outlook.com'],
-            ['Hiroshi Takahashi', 'PASAPORTE', 'JP9985412', 'Japonesa', '+819012345678', 'h.takahashi@tokyo.jp'],
-            ['Elena Morales Vargas', 'CE', '002458963', 'Colombiana', '944556677', 'elena.morales@bogota.co'],
-            ['Lucas Rossi', 'PASAPORTE', 'IT6632145', 'Italiana', '+393401234567', 'lucas.rossi@milano.it'],
-            ['Andrea Castillo Paredes', 'DNI', '43219876', 'Peruana', '963852741', 'andrea.castillo@cusco.pe'],
-            ['Hannah Müller', 'PASAPORTE', 'DE4451289', 'Alemana', '+491701234567', 'hannah.mueller@berlin.de'],
-            ['Diego Salazar Flores', 'DNI', '74125896', 'Peruana', '912345678', 'diego.salazar@lima.pe'],
-            ['Claire Dubois', 'PASAPORTE', 'CA3321987', 'Canadiense', '+15141234567', 'claire.dubois@montreal.ca'],
-            ['Jorge Luis Mamani', 'DNI', '41258963', 'Peruana', '958741236', 'jorge.mamani@puno.pe'],
-            ['Isabella Costa', 'PASAPORTE', 'BR8854123', 'Brasileña', '+5511987654321', 'isabella.costa@sp.br'],
-            ['Sebastián Navarro', 'DNI', '48963214', 'Peruana', '974125896', 'sebastian.navarro@gmail.com'],
-            ['Emma Lindqvist', 'PASAPORTE', 'SE7412589', 'Sueca', '+46701234567', 'emma.lindqvist@stockholm.se'],
-            ['Rodrigo Villalobos', 'DNI', '45632178', 'Peruana', '985214763', 'rodrigo.villalobos@peru.com'],
+            ['Carlos Mendoza Quispe', 'DNI', '45891230', 'Peruana', '+51 984112233', 'carlos.mendoza@correo.pe'],
+            ['Sophie Laurent', 'PASAPORTE', 'FR8945120', 'Francesa', '+33 612457890', 'sophie.laurent@travel.fr'],
+            ['Liam O’Connor', 'PASAPORTE', 'IE5541298', 'Irlandesa', '+353 87123456', 'liam.oconnor@dublin.ie'],
+            ['Valeria Rojas Huamán', 'DNI', '71234589', 'Peruana', '+51 951223344', 'valeria.rojas@gmail.com'],
+            ['Mateusz Kowalski', 'PASAPORTE', 'PL7741256', 'Polaca', '+48 501234567', 'm.kowalski@warsaw.pl'],
+            ['Camila Fernández Torres', 'DNI', '47851236', 'Peruana', '+51 987654321', 'camila.ft@outlook.com'],
+            ['Hiroshi Takahashi', 'PASAPORTE', 'JP9985412', 'Japonesa', '+81 9012345678', 'h.takahashi@tokyo.jp'],
+            ['Elena Morales Vargas', 'CE', '002458963', 'Colombiana', '+57 944556677', 'elena.morales@bogota.co'],
+            ['Lucas Rossi', 'PASAPORTE', 'IT6632145', 'Italiana', '+39 3401234567', 'lucas.rossi@milano.it'],
+            ['Andrea Castillo Paredes', 'DNI', '43219876', 'Peruana', '+51 963852741', 'andrea.castillo@cusco.pe'],
+            ['Hannah Müller', 'PASAPORTE', 'DE4451289', 'Alemana', '+49 1701234567', 'hannah.mueller@berlin.de'],
+            ['Diego Salazar Flores', 'DNI', '74125896', 'Peruana', '+51 912345678', 'diego.salazar@lima.pe'],
+            ['Claire Dubois', 'PASAPORTE', 'CA3321987', 'Canadiense', '+1 5141234567', 'claire.dubois@montreal.ca'],
+            ['Jorge Luis Mamani', 'DNI', '41258963', 'Peruana', '+51 958741236', 'jorge.mamani@puno.pe'],
+            ['Isabella Costa', 'PASAPORTE', 'BR8854123', 'Brasileña', '+55 11987654321', 'isabella.costa@sp.br'],
+            ['Sebastián Navarro', 'DNI', '48963214', 'Peruana', '+51 974125896', 'sebastian.navarro@gmail.com'],
+            ['Emma Lindqvist', 'PASAPORTE', 'SE7412589', 'Sueca', '+46 701234567', 'emma.lindqvist@stockholm.se'],
+            ['Rodrigo Villalobos', 'DNI', '45632178', 'Peruana', '+51 985214763', 'rodrigo.villalobos@peru.com'],
         ];
 
         $statusesPlan = [
@@ -236,7 +236,6 @@ class DemoDataSeeder extends Seeder
         // 2. 6 REGISTROS EN EL LIBRO DE RECLAMACIONES (INDECOPI + Fechas Escalonadas)
         // =====================================================================
         $complaintsSample = [
-            // 0: Hace 18 días calendario (~13 días hábiles transcurridos -> quedan ~2 días hábiles en ROJO crítico)
             [
                 'record_type'                 => 'reclamo',
                 'consumer_name'               => 'Sophie Laurent',
@@ -254,7 +253,6 @@ class DemoDataSeeder extends Seeder
                 'hotel_response'              => null,
                 'days_ago'                    => 18,
             ],
-            // 1: Respondido
             [
                 'record_type'                 => 'queja',
                 'consumer_name'               => 'Carlos Mendoza Quispe',
@@ -272,7 +270,6 @@ class DemoDataSeeder extends Seeder
                 'hotel_response'              => 'Pedimos disculpas por la demora ocasionada por tráfico ferroviario. Se reembolsó el 100% del traslado.',
                 'days_ago'                    => 14,
             ],
-            // 2: Respondido
             [
                 'record_type'                 => 'reclamo',
                 'consumer_name'               => 'Hannah Müller',
@@ -290,7 +287,6 @@ class DemoDataSeeder extends Seeder
                 'hotel_response'              => 'Verificado en caja: se extornó el cargo duplicado y se envió el comprobante rectificado a su correo.',
                 'days_ago'                    => 9,
             ],
-            // 3: Hace 11 días calendario (~8 días hábiles transcurridos -> quedan ~7 días hábiles en ÁMBAR)
             [
                 'record_type'                 => 'queja',
                 'consumer_name'               => 'Valeria Rojas Huamán',
@@ -308,7 +304,6 @@ class DemoDataSeeder extends Seeder
                 'hotel_response'              => null,
                 'days_ago'                    => 11,
             ],
-            // 4: Hace 2 días calendario (quedan ~13 días hábiles en VERDE)
             [
                 'record_type'                 => 'reclamo',
                 'consumer_name'               => 'Hiroshi Takahashi',
@@ -326,7 +321,6 @@ class DemoDataSeeder extends Seeder
                 'hotel_response'              => null,
                 'days_ago'                    => 2,
             ],
-            // 5: Respondido (Consumidor menor de edad con representante legal)
             [
                 'record_type'                 => 'consulta',
                 'consumer_name'               => 'Mateo Castillo Paredes',
@@ -387,29 +381,33 @@ class DemoDataSeeder extends Seeder
         }
 
         // =====================================================================
-        // 3. 6 REPORTES DE HOUSEKEEPING Y OBJETOS PERDIDOS (Avería marca habitación en ROJO)
+        // 3. 6 REPORTES DE HOUSEKEEPING Y OBJETOS PERDIDOS (100% vinculados a reservas checked_out reales)
         // =====================================================================
+        $checkedOutRes = collect($createdReservations)->where('status', 'checked_out')->filter(fn ($r) => !is_null($r->room_id))->values();
+
         $hkSamples = [
             ['lost_and_found', '[DEMO] Cargador original Apple MacBook Pro 96W USB-C olvidado junto a la mesa de noche. Guardado en custodia de recepción.', 'dirty'],
-            ['lost_and_found', '[DEMO] Pasaporte canadiense a nombre de Claire Dubois y porta-documentos azul hallados en caja fuerte abierta.', 'available'],
-            ['lost_and_found', '[DEMO] Cámara compacta Sony RX100 con estuche negro encontrada debajo de la cama tras check-out.', 'dirty'],
-            ['maintenance_issue', '[DEMO] Fuga leve en llave mezcladora del lavabo; habitación bloqueada en ROJO hasta reparar falla.', 'blocked'],
-            ['supply_request', '[DEMO] Reposición completa de kit de amenidades andinas, toallas de cuerpo y batas para suite.', 'dirty'],
-            ['cleaning_done', '[DEMO] Limpieza profunda y desinfección vaporizada completada en alfombra lateral.', 'available'],
+            ['lost_and_found', '[DEMO] Pasaporte y porta-documentos azul hallados en caja fuerte abierta tras check-out.', 'available'],
+            ['lost_and_found', '[DEMO] Cámara compacta Sony RX100 con estuche negro encontrada debajo de la cama tras salida del huésped.', 'dirty'],
+            ['maintenance_issue', '[DEMO] [HOTEL - Desperfecto técnico] Fuga leve en llave mezcladora del lavabo; habitación bloqueada en ROJO hasta reparar falla.', 'blocked'],
+            ['supply_request', '[DEMO] Reposición completa de kit de amenidades andinas, toallas de cuerpo y batas tras check-out.', 'dirty'],
+            ['cleaning_done', '[DEMO] Limpieza profunda y desinfección vaporizada completada tras salida del huésped.', 'available'],
         ];
 
         foreach ($hkSamples as $i => $hk) {
-            $branch = $branches[$i % $branches->count()];
-            $room = Room::where('branch_id', $branch->id)->where('status', 'available')->first()
-                ?? Room::where('branch_id', $branch->id)->first();
+            $linkedRes = $checkedOutRes[$i % max(1, $checkedOutRes->count())] ?? null;
+            if (!$linkedRes || !$linkedRes->room_id) {
+                continue;
+            }
 
+            $room = Room::find($linkedRes->room_id);
             if ($room && in_array($hk[2], ['dirty', 'blocked']) && $room->status === 'available') {
                 $room->update(['status' => $hk[2]]);
             }
 
             HousekeepingReport::create([
-                'branch_id'          => $branch->id,
-                'room_id'            => $room?->id,
+                'branch_id'          => $linkedRes->branch_id,
+                'room_id'            => $room->id,
                 'type'               => $hk[0],
                 'description'        => $hk[1],
                 'photo_private_path' => null,
@@ -419,6 +417,6 @@ class DemoDataSeeder extends Seeder
             ]);
         }
 
-        $this->command->info('¡30 registros de prueba generados exitosamente: 18 reservas, 6 reclamaciones INDECOPI con plazos escalonados y 6 reportes Housekeeping / Lost & Found!');
+        $this->command->info('¡30 registros de prueba generados exitosamente: 18 reservas, 6 reclamaciones INDECOPI y 6 reportes Housekeeping / Lost & Found vinculados!');
     }
 }

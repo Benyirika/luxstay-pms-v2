@@ -6,7 +6,7 @@
     <title>LuxStay Hotels — Cusco, Písac y Ollantaytambo</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col" x-data="{ authModal: false, authTab: 'login' }">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col" x-data="{ authModal: false, authTab: 'register' }">
 
     <!-- Navbar Público -->
     <header class="navbar bg-slate-900 text-white px-4 lg:px-12 shadow-lg sticky top-0 z-40">
@@ -41,12 +41,12 @@
             <span class="badge badge-warning font-semibold">CUSCO CENTRO HISTÓRICO · PÍSAC · OLLANTAYTAMBO</span>
             <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight">Hospitalidad Andina de Primer Nivel</h1>
             <p class="text-slate-300 max-w-2xl mx-auto text-sm">
-                Reserva tu habitación al instante. Inicia sesión con Google o crea tu cuenta de huésped para gestionar tus estadías.
+                Reserva tu habitación al instante. Inicia sesión o crea tu cuenta para gestionar tus estadías y revisar el estado de confirmación.
             </p>
         </div>
     </section>
 
-    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8 space-y-6">
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8 space-y-8">
         @if(session('success'))
             <div class="alert alert-success shadow-md">
                 <i data-lucide="check-circle-2" class="w-6 h-6"></i>
@@ -55,7 +55,7 @@
         @endif
 
         @if($errors->any())
-            <div class="alert alert-error shadow-md">
+            <div class="alert alert-error shadow-md text-white">
                 <i data-lucide="alert-circle" class="w-6 h-6"></i>
                 <ul class="text-xs list-disc list-inside">
                     @foreach($errors->all() as $err)
@@ -76,15 +76,22 @@
             ])->values();
 
             $extrasPub = $extraServices->map(fn($es) => [
-                'id' => $es->id,
-                'name' => $es->name,
-                'price_pen' => (float) $es->price_pen,
+                'id'           => $es->id,
+                'name'         => $es->name,
+                'price_pen'    => (float) $es->price_pen,
+                'limit_type'   => $es->limit_type ?? 'fixed',
+                'max_quantity' => max(1, (int) ($es->max_quantity ?: 1)),
             ])->values();
+
+            $lockedDocType = session('client_doc_type', 'DNI');
+            $lockedNationality = session('client_nationality', 'Peruana');
+            $userHasDoc = auth()->check() && !empty(auth()->user()->document_number);
         @endphp
 
-        <!-- Asistente Web con Barra de Progreso y Bloqueo Estricto de Fechas Pasadas y Capacidad -->
+        <!-- Asistente Web con Memoria de Pasos y Límites Configurables por Admin -->
         <div class="card bg-white shadow-xl border border-slate-200" x-data="{
             step: 1,
+            branchId: '{{ $branches->first()?->id }}',
             todayStr: '{{ now()->timezone('America/Lima')->format('Y-m-d') }}',
             checkIn: '{{ now()->timezone('America/Lima')->format('Y-m-d') }}',
             checkOut: '{{ now()->timezone('America/Lima')->addDay()->format('Y-m-d') }}',
@@ -92,20 +99,99 @@
             isLoggedIn: {{ auth()->check() ? 'true' : 'false' }},
             roomTypes: @js($roomTypesPub),
             extras: @js($extrasPub),
-            selectedType: @js($roomTypesPub->first()),
+            selectedTypeId: {{ $roomTypesPub->first()['id'] ?? 1 }},
             adults: 1,
             children: 0,
             selectedExtras: {},
-            selectRoomType(rt) {
-                this.selectedType = rt;
-                if (this.adults > rt.max_adults) {
-                    this.adults = rt.max_adults;
+            docType: '{{ $lockedDocType }}',
+            docNumber: '{{ auth()->user()?->document_number ?? '' }}',
+            nationality: '{{ $lockedNationality }}',
+            phonePrefix: '+51',
+            phoneNumber: '',
+            validationMsg: '',
+
+            get selectedType() {
+                return this.roomTypes.find(r => r.id == this.selectedTypeId) || this.roomTypes[0];
+            },
+
+            saveDraft() {
+                localStorage.setItem('luxstay_booking_draft', JSON.stringify({
+                    branchId: this.branchId,
+                    checkIn: this.checkIn,
+                    checkOut: this.checkOut,
+                    selectedTypeId: this.selectedTypeId,
+                    adults: this.adults,
+                    children: this.children,
+                    selectedExtras: this.selectedExtras,
+                }));
+            },
+
+            loadDraft() {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('clear_draft') === '1') {
+                    localStorage.removeItem('luxstay_booking_draft');
+                    return;
                 }
-                if (this.adults < 1) {
-                    this.adults = 1;
+                const raw = localStorage.getItem('luxstay_booking_draft');
+                if (raw) {
+                    try {
+                        const d = JSON.parse(raw);
+                        if (d.branchId) this.branchId = d.branchId;
+                        if (d.checkIn && d.checkIn >= this.todayStr) this.checkIn = d.checkIn;
+                        if (d.checkOut && d.checkOut > this.checkIn) this.checkOut = d.checkOut;
+                        if (d.selectedTypeId) this.selectedTypeId = d.selectedTypeId;
+                        if (d.adults) this.adults = d.adults;
+                        if (d.children !== undefined) this.children = d.children;
+                        if (d.selectedExtras) this.selectedExtras = d.selectedExtras;
+                        this.calcNights();
+                    } catch (e) {}
+                }
+                if (params.get('resume_step') === '4' && this.isLoggedIn) {
+                    this.step = 4;
                 }
             },
+
+            selectRoomType(rt) {
+                this.selectedTypeId = rt.id;
+                if (this.adults > rt.max_adults) this.adults = rt.max_adults;
+                if (this.adults < 1) this.adults = 1;
+                this.reclampAllExtras();
+                this.saveDraft();
+            },
+
+            getMaxQty(srv) {
+                const base = srv.max_quantity || 1;
+                if (srv.limit_type === 'per_night') return base * this.nights;
+                if (srv.limit_type === 'per_guest_night') return base * this.nights * Math.max(1, this.adults + this.children);
+                return base;
+            },
+
+            getLimitHint(srv) {
+                const max = this.getMaxQty(srv);
+                if (srv.limit_type === 'per_night') return `Máx. ${max} (${srv.max_quantity}/noche × ${this.nights} noche/s)`;
+                if (srv.limit_type === 'per_guest_night') return `Máx. ${max} (${srv.max_quantity}/huésped/noche)`;
+                return `Máx. ${max} por reserva`;
+            },
+
+            clampExtra(srv) {
+                const max = this.getMaxQty(srv);
+                let val = parseInt(this.selectedExtras[srv.id] || 0, 10);
+                if (isNaN(val) || val < 0) val = 0;
+                if (val > max) val = max;
+                this.selectedExtras[srv.id] = val;
+                this.saveDraft();
+            },
+
+            reclampAllExtras() {
+                this.extras.forEach(srv => {
+                    if (this.selectedExtras[srv.id]) {
+                        this.clampExtra(srv);
+                    }
+                });
+            },
+
             init() {
+                this.loadDraft();
                 flatpickr(this.$refs.inPicker, {
                     minDate: 'today',
                     defaultDate: this.checkIn,
@@ -120,6 +206,8 @@
                         }
                         this.outFp.set('minDate', new Date(dates[0].getTime() + 86400000));
                         this.calcNights();
+                        this.reclampAllExtras();
+                        this.saveDraft();
                     }
                 });
                 this.outFp = flatpickr(this.$refs.outPicker, {
@@ -129,22 +217,51 @@
                     onChange: (dates, str) => {
                         this.checkOut = str;
                         this.calcNights();
+                        this.reclampAllExtras();
+                        this.saveDraft();
                     }
                 });
             },
+
             calcNights() {
                 const d1 = new Date(this.checkIn);
                 const d2 = new Date(this.checkOut);
                 const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
                 this.nights = diff > 0 ? diff : 1;
             },
+
             goToStep4() {
+                this.saveDraft();
                 if (!this.isLoggedIn) {
                     authModal = true;
                     return;
                 }
                 this.step = 4;
             },
+
+            validateStep4AndContinue() {
+                this.validationMsg = '';
+                const doc = (this.docNumber || '').trim();
+                if (this.docType === 'DNI' && !/^[0-9]{8}$/.test(doc)) {
+                    this.validationMsg = 'El DNI peruano debe tener exactamente 8 dígitos numéricos.';
+                    return;
+                }
+                if (this.docType !== 'DNI' && !/^[A-Za-z0-9]{6,12}$/.test(doc)) {
+                    this.validationMsg = 'El Pasaporte o Carné de Extranjería debe tener entre 6 y 12 caracteres alfanuméricos.';
+                    return;
+                }
+                const phone = (this.phoneNumber || '').trim();
+                if (!/^[0-9]{7,12}$/.test(phone)) {
+                    this.validationMsg = 'Ingresa un número de celular válido (entre 7 y 12 dígitos, solo números).';
+                    return;
+                }
+                if (!(this.nationality || '').trim() || this.nationality.trim().length < 3) {
+                    this.validationMsg = 'Ingresa una nacionalidad válida.';
+                    return;
+                }
+                this.step = 5;
+            },
+
             totalPen() {
                 let base = (this.selectedType ? this.selectedType.base_price_pen : 0) * this.nights;
                 this.extras.forEach(e => base += (this.selectedExtras[e.id] || 0) * e.price_pen);
@@ -169,7 +286,7 @@
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div class="form-control">
                                 <label class="label"><span class="label-text font-semibold">Sede LuxStay</span></label>
-                                <select name="branch_id" class="select select-bordered w-full" required>
+                                <select name="branch_id" x-model="branchId" @change="saveDraft()" class="select select-bordered w-full" required>
                                     @foreach($branches as $b)
                                         <option value="{{ $b->id }}">{{ $b->name }} — {{ $b->city }}</option>
                                     @endforeach
@@ -186,7 +303,7 @@
                         </div>
                         <div class="text-xs text-slate-500">Estadía seleccionada: <strong x-text="nights"></strong> noche(s).</div>
                         <div class="flex justify-end">
-                            <button type="button" @click="step = 2" class="btn btn-primary">Ver Habitaciones Disponibles →</button>
+                            <button type="button" @click="saveDraft(); step = 2" class="btn btn-primary">Ver Habitaciones Disponibles →</button>
                         </div>
                     </div>
 
@@ -214,7 +331,7 @@
                                         Adultos (Máx. <span x-text="selectedType?.max_adults ?? 1"></span> para <span x-text="selectedType?.name"></span>)
                                     </span>
                                 </label>
-                                <select name="adults_count" x-model.number="adults" class="select select-bordered w-full" required>
+                                <select name="adults_count" x-model.number="adults" @change="reclampAllExtras(); saveDraft()" class="select select-bordered w-full" required>
                                     <template x-for="n in (selectedType?.max_adults ?? 1)" :key="n">
                                         <option :value="n" x-text="n + (n === 1 ? ' adulto' : ' adultos')"></option>
                                     </template>
@@ -222,7 +339,7 @@
                             </div>
                             <div class="form-control">
                                 <label class="label"><span class="label-text font-semibold">Niños (Máximo 1 adicional)</span></label>
-                                <select name="children_count" x-model.number="children" class="select select-bordered w-full">
+                                <select name="children_count" x-model.number="children" @change="reclampAllExtras(); saveDraft()" class="select select-bordered w-full">
                                     <option :value="0">Sin niños</option>
                                     <option :value="1">1 niño</option>
                                 </select>
@@ -231,11 +348,11 @@
 
                         <div class="flex justify-between">
                             <button type="button" @click="step = 1" class="btn btn-ghost">← Atrás</button>
-                            <button type="button" @click="step = 3" class="btn btn-primary">Personalizar Servicios →</button>
+                            <button type="button" @click="saveDraft(); step = 3" class="btn btn-primary">Personalizar Servicios →</button>
                         </div>
                     </div>
 
-                    <!-- Paso 3 -->
+                    <!-- Paso 3 (Topes configurables desde Admin y ajustados en vivo según noches/huéspedes) -->
                     <div x-show="step === 3" class="space-y-4">
                         <h2 class="text-lg font-bold">3. Añade Servicios Extra a tu Estadía</h2>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -243,9 +360,16 @@
                                 <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 bg-slate-50">
                                     <div>
                                         <div class="font-semibold text-sm" x-text="srv.name"></div>
-                                        <div class="text-xs text-slate-500">S/ <span x-text="srv.price_pen.toFixed(2)"></span></div>
+                                        <div class="text-xs text-slate-500">
+                                            S/ <span x-text="srv.price_pen.toFixed(2)"></span> ·
+                                            <span class="text-blue-700 font-medium" x-text="getLimitHint(srv)"></span>
+                                        </div>
                                     </div>
-                                    <input type="number" :name="'extras['+srv.id+']'" x-model.number="selectedExtras[srv.id]" min="0" max="10" value="0" class="input input-bordered input-sm w-20 text-center">
+                                    <input type="number" :name="'extras['+srv.id+']'"
+                                           x-model.number="selectedExtras[srv.id]"
+                                           @input="clampExtra(srv)"
+                                           min="0" :max="getMaxQty(srv)" value="0"
+                                           class="input input-bordered input-sm w-20 text-center font-bold">
                                 </div>
                             </template>
                         </div>
@@ -257,37 +381,94 @@
                         </div>
                     </div>
 
-                    <!-- Paso 4 (Requiere Sesión Iniciada) -->
+                    <!-- Paso 4 -->
                     <div x-show="step === 4" class="space-y-4">
-                        <h2 class="text-lg font-bold">4. Datos de Validación del Huésped Titular</h2>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <select name="document_type" class="select select-bordered w-full" required>
-                                <option value="DNI">DNI</option>
-                                <option value="PASAPORTE">Pasaporte</option>
-                                <option value="CE">Carné Extranjería</option>
-                            </select>
-                            <input type="text" name="document_number" value="{{ auth()->user()?->document_number }}" placeholder="N° de Documento *" required class="input input-bordered w-full">
-                            <input type="text" name="nationality" value="Peruana" placeholder="Nacionalidad *" required class="input input-bordered w-full">
+                        <div class="flex justify-between items-center">
+                            <h2 class="text-lg font-bold">4. Datos de Validación del Huésped Titular</h2>
+                            <span class="badge badge-info badge-sm text-white font-semibold">Titular verificado de la cuenta</span>
                         </div>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <input type="text" name="full_name" value="{{ auth()->user()?->name }}" placeholder="Apellidos y Nombres Completos *" required class="input input-bordered w-full">
-                            <input type="text" name="phone" placeholder="Teléfono / WhatsApp *" required class="input input-bordered w-full">
-                            <input type="email" name="email" value="{{ auth()->user()?->email }}" placeholder="Correo Electrónico *" required class="input input-bordered w-full">
+
+                        <div x-show="validationMsg" x-cloak class="alert alert-error text-white text-xs py-2.5">
+                            <span x-text="validationMsg"></span>
                         </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">Tipo Documento</span></label>
+                                <select name="document_type" x-model="docType" class="select select-bordered w-full {{ $userHasDoc ? 'bg-slate-100 pointer-events-none' : '' }}" required>
+                                    <option value="DNI">DNI (8 dígitos)</option>
+                                    <option value="PASAPORTE">Pasaporte (6-12 car.)</option>
+                                    <option value="CE">Carné Extranjería (6-12 car.)</option>
+                                </select>
+                            </div>
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">N° Documento {{ $userHasDoc ? '(Bloqueado)' : '*' }}</span></label>
+                                <input type="text" name="document_number" x-model="docNumber"
+                                       {{ $userHasDoc ? 'readonly' : '' }}
+                                       :maxlength="docType === 'DNI' ? 8 : 12"
+                                       placeholder="N° de Documento *" required
+                                       class="input input-bordered w-full {{ $userHasDoc ? 'bg-slate-100 font-bold text-slate-700 cursor-not-allowed' : '' }}">
+                            </div>
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">Nacionalidad {{ session()->has('client_nationality') ? '(Registrada)' : '*' }}</span></label>
+                                <input type="text" name="nationality" x-model="nationality"
+                                       {{ session()->has('client_nationality') ? 'readonly' : '' }}
+                                       placeholder="Nacionalidad *" required
+                                       class="input input-bordered w-full {{ session()->has('client_nationality') ? 'bg-slate-100 font-semibold text-slate-700 cursor-not-allowed' : '' }}">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">Titular de la Reserva</span></label>
+                                <input type="text" name="full_name" value="{{ auth()->user()?->name }}" readonly required class="input input-bordered w-full bg-slate-100 font-semibold text-slate-700 cursor-not-allowed">
+                            </div>
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">Teléfono / WhatsApp (Prefijo + Número) *</span></label>
+                                <div class="join w-full">
+                                    <select name="phone_prefix" x-model="phonePrefix" class="select select-bordered join-item w-28 text-xs font-bold">
+                                        <option value="+51">🇵🇪 +51</option>
+                                        <option value="+1">🇺🇸 +1</option>
+                                        <option value="+34">🇪🇸 +34</option>
+                                        <option value="+33">🇫🇷 +33</option>
+                                        <option value="+49">🇩🇪 +49</option>
+                                        <option value="+44">🇬🇧 +44</option>
+                                        <option value="+39">🇮🇹 +39</option>
+                                        <option value="+54">🇦🇷 +54</option>
+                                        <option value="+55">🇧🇷 +55</option>
+                                        <option value="+56">🇨🇱 +56</option>
+                                        <option value="+57">🇨🇴 +57</option>
+                                        <option value="+52">🇲🇽 +52</option>
+                                        <option value="+81">🇯🇵 +81</option>
+                                    </select>
+                                    <input type="text" name="phone_number" x-model="phoneNumber"
+                                           @input="phoneNumber = phoneNumber.replace(/[^0-9]/g, '').slice(0, 12)"
+                                           maxlength="12" placeholder="987654321" required
+                                           class="input input-bordered join-item w-full">
+                                </div>
+                            </div>
+                            <div class="form-control">
+                                <label class="label"><span class="label-text text-xs font-semibold">Correo Electrónico</span></label>
+                                <input type="email" name="email" value="{{ auth()->user()?->email }}" readonly required class="input input-bordered w-full bg-slate-100 text-slate-700 cursor-not-allowed">
+                            </div>
+                        </div>
+
                         <div class="flex justify-between">
                             <button type="button" @click="step = 3" class="btn btn-ghost">← Atrás</button>
-                            <button type="button" @click="step = 5" class="btn btn-primary">Revisar Pre-Reserva →</button>
+                            <button type="button" @click="validateStep4AndContinue()" class="btn btn-primary">Revisar Pre-Reserva →</button>
                         </div>
                     </div>
 
                     <!-- Paso 5 -->
                     <div x-show="step === 5" class="space-y-4">
                         <h2 class="text-lg font-bold text-emerald-700">5. Confirmar Solicitud de Pre-Reserva</h2>
-                        <div class="p-4 rounded-xl bg-slate-100 text-sm space-y-1">
+                        <div class="p-4 rounded-xl bg-slate-100 text-sm space-y-1.5 border border-slate-200">
+                            <div><strong>Titular Único:</strong> {{ auth()->user()?->name }} (<span x-text="docType + ' ' + docNumber"></span>)</div>
                             <div><strong>Habitación:</strong> <span x-text="selectedType?.name"></span> (<span x-text="nights"></span> noches)</div>
                             <div><strong>Fechas:</strong> <span x-text="checkIn"></span> al <span x-text="checkOut"></span></div>
                             <div><strong>Huéspedes:</strong> <span x-text="adults"></span> adulto(s), <span x-text="children"></span> niño(s)</div>
-                            <div class="text-lg font-extrabold text-slate-900 pt-2">Total Estimado: S/ <span x-text="totalPen().toFixed(2)"></span></div>
+                            <div><strong>Contacto:</strong> <span x-text="phonePrefix + ' ' + phoneNumber"></span> · {{ auth()->user()?->email }}</div>
+                            <div class="text-lg font-extrabold text-slate-900 pt-2 border-t border-slate-300">Total Estimado: S/ <span x-text="totalPen().toFixed(2)"></span></div>
                         </div>
                         <div class="flex justify-between">
                             <button type="button" @click="step = 4" class="btn btn-ghost">← Atrás</button>
@@ -297,9 +478,89 @@
                 </form>
             </div>
         </div>
+
+        <!-- Panel "Mis Reservas" para el Cliente Autenticado -->
+        @auth
+        <div class="card bg-white shadow-lg border border-slate-200">
+            <div class="card-body p-6 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                        <h2 class="text-xl font-extrabold text-slate-900">Mis Reservas y Pre-Reservas ({{ $myReservations->count() }})</h2>
+                        <p class="text-xs text-slate-500">Consulta el estado de confirmación, detalle de servicios contratados y notificaciones del hotel.</p>
+                    </div>
+                    <span class="badge badge-neutral">{{ auth()->user()->email }}</span>
+                </div>
+
+                @if($myReservations->isEmpty())
+                    <div class="p-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+                        Aún no tienes reservas registradas con esta cuenta. Completa el asistente superior para enviar tu primera solicitud.
+                    </div>
+                @else
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        @foreach($myReservations as $res)
+                            @php
+                                $statusUi = [
+                                    'pending_confirmation' => ['label' => 'Pendiente de Confirmación', 'badge' => 'badge-warning font-bold', 'border' => 'border-amber-300 bg-amber-50/30'],
+                                    'confirmed'            => ['label' => 'Reserva Confirmada', 'badge' => 'badge-success text-white font-bold', 'border' => 'border-emerald-300 bg-emerald-50/30'],
+                                    'checked_in'           => ['label' => 'Estadía en Curso (Check-in)', 'badge' => 'badge-primary font-bold', 'border' => 'border-blue-300 bg-blue-50/30'],
+                                    'checked_out'          => ['label' => 'Estadía Finalizada', 'badge' => 'badge-neutral', 'border' => 'border-slate-200'],
+                                    'cancelled'            => ['label' => 'Rechazada / Cancelada', 'badge' => 'badge-error text-white font-bold', 'border' => 'border-rose-300 bg-rose-50/40'],
+                                    'no_show'              => ['label' => 'No-Show', 'badge' => 'badge-error text-white', 'border' => 'border-rose-300'],
+                                ];
+                                $ui = $statusUi[$res->status] ?? ['label' => strtoupper($res->status), 'badge' => 'badge-ghost', 'border' => 'border-slate-200'];
+                            @endphp
+                            <div class="p-4 rounded-2xl border-2 {{ $ui['border'] }} space-y-2.5 flex flex-col justify-between">
+                                <div class="space-y-2">
+                                    <div class="flex justify-between items-center gap-2">
+                                        <span class="font-extrabold text-sm text-slate-900">{{ $res->code }}</span>
+                                        <span class="badge badge-sm {{ $ui['badge'] }}">{{ $ui['label'] }}</span>
+                                    </div>
+
+                                    <div class="text-xs text-slate-700 space-y-0.5">
+                                        <div><strong>Sede:</strong> {{ $res->branch->name }}</div>
+                                        <div><strong>Habitación:</strong> {{ $res->roomType->name }} {{ $res->room ? '(Hab. #' . $res->room->room_number . ')' : '' }}</div>
+                                        <div><strong>Fechas:</strong> {{ $res->check_in_at->format('d/m/Y') }} al {{ $res->check_out_at->format('d/m/Y') }} ({{ $res->adults_count }} ad., {{ $res->children_count }} niño)</div>
+                                    </div>
+
+                                    @if($res->extraServices->isNotEmpty())
+                                        <div class="text-[11px] bg-white p-2 rounded-lg border border-slate-200">
+                                            <strong class="block text-slate-600 mb-0.5">Servicios Extra Pedidos:</strong>
+                                            @foreach($res->extraServices as $ex)
+                                                <div>• {{ $ex->pivot->quantity }}x {{ $ex->name }} (S/ {{ number_format($ex->pivot->subtotal_pen, 2) }})</div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
+                                    @if($res->status === 'confirmed')
+                                        <div class="p-2.5 rounded-lg bg-emerald-100/80 border border-emerald-300 text-xs text-emerald-950">
+                                            <strong>¡Tu reserva está confirmada!</strong> Te esperamos en {{ $res->branch->name }} el {{ $res->check_in_at->format('d/m/Y') }} desde las 14:00 hrs. Presenta tu documento {{ $res->primaryGuest->document_number }} en recepción.
+                                        </div>
+                                    @elseif($res->status === 'cancelled')
+                                        <div class="p-2.5 rounded-lg bg-rose-100 border border-rose-300 text-xs text-rose-950">
+                                            <strong>Motivo de rechazo / cancelación del hotel:</strong>
+                                            <p class="mt-0.5">{{ $res->cancellation_reason ?: 'Solicitud cancelada por administración de recepción.' }}</p>
+                                        </div>
+                                    @elseif($res->status === 'pending_confirmation')
+                                        <div class="p-2 rounded-lg bg-amber-100/70 text-[11px] text-amber-900">
+                                            Tu solicitud está en revisión por Recepción. Aquí mismo verás la confirmación o notificación oficial.
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="pt-2 border-t border-slate-200/80 flex justify-between items-center text-xs">
+                                    <span class="text-slate-500">Total Reserva:</span>
+                                    <strong class="text-base font-extrabold text-slate-900">S/ {{ number_format($res->grand_total_pen, 2) }}</strong>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+        </div>
+        @endauth
     </main>
 
-    <!-- Footer con acceso directo al Libro de Reclamaciones -->
+    <!-- Footer -->
     <footer class="bg-slate-900 text-slate-400 text-xs py-6 px-4 text-center space-y-2">
         <div>LuxStay Hotels Perú — Cusco Centro Histórico · Písac · Ollantaytambo</div>
         <div>
@@ -307,7 +568,7 @@
         </div>
     </footer>
 
-    <!-- Modal Autenticación Clientes (Google + Login + Registro) -->
+    <!-- Modal Autenticación Clientes -->
     <div x-show="authModal" x-cloak class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4" @click.away="authModal = false">
             <div class="flex justify-between items-center">
@@ -333,14 +594,24 @@
                 <button type="submit" class="btn btn-primary btn-sm w-full">Ingresar y Continuar</button>
             </form>
 
-            <form x-show="authTab === 'register'" method="POST" action="{{ route('client.register') }}" class="space-y-2.5">
+            <form x-show="authTab === 'register'" method="POST" action="{{ route('client.register') }}" class="space-y-2.5" x-data="{ regDocType: 'DNI' }">
                 @csrf
-                <input type="text" name="name" required placeholder="Nombre y Apellidos *" class="input input-bordered input-sm w-full">
-                <input type="text" name="document_number" required placeholder="DNI / Pasaporte *" class="input input-bordered input-sm w-full">
+                <input type="text" name="name" required placeholder="Apellidos y Nombres Completos *" class="input input-bordered input-sm w-full">
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="document_type" x-model="regDocType" class="select select-bordered select-sm w-full" required>
+                        <option value="DNI">DNI (8 dígitos)</option>
+                        <option value="PASAPORTE">Pasaporte</option>
+                        <option value="CE">Carné Extranjería</option>
+                    </select>
+                    <input type="text" name="document_number" required
+                           :maxlength="regDocType === 'DNI' ? 8 : 12"
+                           placeholder="N° Documento *" class="input input-bordered input-sm w-full">
+                </div>
+                <input type="text" name="nationality" value="Peruana" required placeholder="Nacionalidad *" class="input input-bordered input-sm w-full">
                 <input type="email" name="email" required placeholder="Correo electrónico *" class="input input-bordered input-sm w-full">
                 <input type="password" name="password" required minlength="6" placeholder="Contraseña (mín. 6 caracteres) *" class="input input-bordered input-sm w-full">
                 <input type="password" name="password_confirmation" required minlength="6" placeholder="Confirmar contraseña *" class="input input-bordered input-sm w-full">
-                <button type="submit" class="btn btn-neutral btn-sm w-full">Registrarme y Reservar</button>
+                <button type="submit" class="btn btn-neutral btn-sm w-full">Registrarme y Continuar al Paso 4</button>
             </form>
         </div>
     </div>

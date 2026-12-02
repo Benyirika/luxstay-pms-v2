@@ -65,7 +65,6 @@ class PaymentCurrencyService
             if ($finalChangeCurrency === $currency) {
                 $changeAmount = round($surplusForeign, 2);
             } else {
-                // Vuelto entregado en Soles usando buy_rate (tasa baja favorable al hotel)
                 $changeAmount = round($surplusForeign * $buyRate, 2);
             }
         }
@@ -80,9 +79,7 @@ class PaymentCurrencyService
     }
 
     /**
-     * Registra un pago respetando:
-     * 1. Máximo 3 pagos/pagadores en total por reserva.
-     * 2. Si existen pagos previos, exige mantener los métodos y monedas acordados al abrir la reserva.
+     * Registra un pago a partir del monto entregado por el cliente y calcula vuelto automático si excede el saldo pendiente.
      */
     public function registerPayment(Reservation $reservation, array $data, int $userId): ReservationPayment
     {
@@ -93,7 +90,6 @@ class PaymentCurrencyService
                 throw new InvalidArgumentException('Regla de negocio: No se aceptan más de 3 pagos diferentes por reserva.');
             }
 
-            // Consistencia de monedas y métodos en pagos parciales / adelantos posteriores
             if ($existingPayments->isNotEmpty()) {
                 $allowedMethods = $existingPayments->pluck('payment_method')->unique()->all();
                 $allowedCurrencies = $existingPayments->pluck('currency')->unique()->all();
@@ -107,28 +103,61 @@ class PaymentCurrencyService
                 }
             }
 
-            $breakdown = $this->calculatePaymentBreakdown(
-                $data['currency'],
-                (float) $data['amount_original'],
-                isset($data['cash_tendered']) ? (float) $data['cash_tendered'] : null,
-                $data['change_currency'] ?? null
-            );
+            $currency = $data['currency'];
+            $deliveredOriginal = round((float) $data['amount_original'], 2);
+            $pendingPen = max(0.00, round((float) $reservation->grand_total_pen - (float) $reservation->paid_total_pen, 2));
+
+            if ($pendingPen <= 0) {
+                throw new InvalidArgumentException('Esta reserva ya no tiene saldo pendiente por cobrar.');
+            }
+
+            $rateUsed = 1.0000;
+            if ($currency !== 'PEN') {
+                $rate = $this->getRateForDate($currency);
+                $rateUsed = (float) $rate->buy_rate;
+            }
+
+            $deliveredPen = round($deliveredOriginal * $rateUsed, 2);
+
+            // Determinar si hay vuelto (cuando el cliente entrega más dinero que el saldo pendiente)
+            $surplusPen = max(0.00, round($deliveredPen - $pendingPen, 2));
+            $appliedPen = $surplusPen > 0 ? $pendingPen : $deliveredPen;
+            $appliedOriginal = $currency === 'PEN'
+                ? $appliedPen
+                : round($appliedPen / $rateUsed, 2);
+
+            $changeCurrency = null;
+            $changeAmount = 0.00;
+
+            if ($surplusPen > 0) {
+                $targetChangeCurr = $data['change_currency'] ?? 'PEN';
+                $changeCurrency = $targetChangeCurr;
+
+                if ($targetChangeCurr === 'PEN') {
+                    $changeAmount = $surplusPen;
+                } else {
+                    // Si pide vuelto en moneda extranjera, el hotel vende divisa al sell_rate
+                    $sellRateObj = $this->getRateForDate($targetChangeCurr);
+                    $sellRate = (float) $sellRateObj->sell_rate;
+                    $changeAmount = round($surplusPen / $sellRate, 2);
+                }
+            }
 
             $nextSlot = $existingPayments->count() + 1;
-            $newPaidTotal = round((float) $reservation->paid_total_pen + $breakdown['amount_pen'], 2);
+            $newPaidTotal = round((float) $reservation->paid_total_pen + $appliedPen, 2);
 
             $payment = ReservationPayment::create([
                 'reservation_id'     => $reservation->id,
                 'payer_slot'         => $nextSlot,
-                'payer_name'         => $data['payer_name'] ?? $reservation->primaryGuest->full_name,
+                'payer_name'         => !empty($data['payer_name']) ? $data['payer_name'] : $reservation->primaryGuest->full_name,
                 'payment_method'     => $data['payment_method'],
-                'currency'           => $data['currency'],
-                'amount_original'    => $data['amount_original'],
-                'cash_tendered'      => $data['cash_tendered'] ?? null,
-                'change_currency'    => $breakdown['change_currency'],
-                'change_amount'      => $breakdown['change_amount'],
-                'exchange_rate_used' => $breakdown['exchange_rate_used'],
-                'amount_pen'         => $breakdown['amount_pen'],
+                'currency'           => $currency,
+                'amount_original'    => $appliedOriginal,
+                'cash_tendered'      => $deliveredOriginal,
+                'change_currency'    => $changeCurrency,
+                'change_amount'      => $changeAmount,
+                'exchange_rate_used' => $rateUsed,
+                'amount_pen'         => $appliedPen,
                 'is_advance'         => $newPaidTotal < (float) $reservation->grand_total_pen,
                 'reference_code'     => $data['reference_code'] ?? null,
                 'received_by'        => $userId,

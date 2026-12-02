@@ -93,7 +93,7 @@ class ReservationController extends Controller
             'children_count'             => ['required', 'integer', 'min:0', 'max:1'],
             'extras'                     => ['nullable', 'array'],
             'extras.*.id'                => ['required_with:extras', 'exists:extra_services,id'],
-            'extras.*.qty'               => ['required_with:extras', 'integer', 'min:0', 'max:20'],
+            'extras.*.qty'               => ['required_with:extras', 'integer', 'min:0', 'max:50'],
             'primary.document_type'      => ['required', Rule::in(['DNI', 'PASAPORTE', 'CE', 'RUC'])],
             'primary.document_number'    => ['required', 'string', 'max:30'],
             'primary.full_name'          => ['required', 'string', 'max:150'],
@@ -125,9 +125,20 @@ class ReservationController extends Controller
             return back()->withErrors(['branch_id' => 'No tienes permiso para registrar reservas en otra sede.'])->withInput();
         }
 
+        // Detectar si incluye Late Check-out para fijar salida a las 16:00 (4 PM) en vez de 11:00 AM
+        $hasLateCheckout = false;
+        foreach ($validated['extras'] ?? [] as $ext) {
+            if ((int) ($ext['qty'] ?? 0) > 0) {
+                $srv = ExtraService::find($ext['id']);
+                if ($srv && str_contains(mb_strtolower($srv->name), 'late check')) {
+                    $hasLateCheckout = true;
+                }
+            }
+        }
+
         $roomType = RoomType::findOrFail($validated['room_type_id']);
-        $checkIn = Carbon::parse($validated['check_in_at']);
-        $checkOut = Carbon::parse($validated['check_out_at']);
+        $checkIn = Carbon::parse($validated['check_in_at'])->setTime(14, 0);
+        $checkOut = Carbon::parse($validated['check_out_at'])->setTime($hasLateCheckout ? 16 : 11, 0);
 
         $allDocs = [[
             'document_type'   => $validated['primary']['document_type'],
@@ -248,7 +259,6 @@ class ReservationController extends Controller
             'extraServices', 'payments.receiver', 'damages', 'roomChangeLogs.fromRoom', 'roomChangeLogs.toRoom'
         ]);
 
-        // Obtener historial detallado de servicios extra con fecha/hora exacta y usuario que lo agregó
         $extraServicesHistory = DB::table('reservation_extra_services as res_ext')
             ->join('extra_services as es', 'es.id', '=', 'res_ext.extra_service_id')
             ->leftJoin('users as u', 'u.id', '=', 'res_ext.added_by')
@@ -275,8 +285,8 @@ class ReservationController extends Controller
         $damageCatalog = DamageCatalog::all();
         $cancellationPreview = $penaltyService->previewCancellation($reservation);
 
-        $usdRate = ExchangeRate::where('currency', 'USD')->orderByDesc('effective_date')->first();
-        $eurRate = ExchangeRate::where('currency', 'EUR')->orderByDesc('effective_date')->first();
+        $usdRate = ExchangeRate::where('currency', 'USD')->where('status', 'approved')->orderByDesc('effective_date')->orderByDesc('id')->first();
+        $eurRate = ExchangeRate::where('currency', 'EUR')->where('status', 'approved')->orderByDesc('effective_date')->orderByDesc('id')->first();
 
         $isStayClosedOrExpired = $this->isReservationStayExpiredOrClosed($reservation);
 
@@ -301,19 +311,32 @@ class ReservationController extends Controller
 
         $validated = $request->validate([
             'extra_service_id' => ['required', 'exists:extra_services,id'],
-            'quantity'         => ['required', 'integer', 'min:1', 'max:20'],
-            'added_stage'      => ['required', Rule::in(['booking', 'mid_stay', 'pre_checkout'])],
+            'quantity'         => ['required', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $service->addExtraService(
-            $reservation,
-            (int) $validated['extra_service_id'],
-            (int) $validated['quantity'],
-            $validated['added_stage'],
-            (int) Auth::id()
-        );
+        $autoStage = $reservation->status === 'checked_in' ? 'mid_stay' : 'booking';
 
-        return back()->with('success', 'Servicio extra añadido con fecha y hora registrada en la cuenta.');
+        try {
+            $service->addExtraService(
+                $reservation,
+                (int) $validated['extra_service_id'],
+                (int) $validated['quantity'],
+                $autoStage,
+                (int) Auth::id()
+            );
+
+            // Si agregó Late Check-out, extender automáticamente su hora de salida a las 16:00 (4:00 PM)
+            $extraAdded = ExtraService::find($validated['extra_service_id']);
+            if ($extraAdded && str_contains(mb_strtolower($extraAdded->name), 'late check') && $reservation->check_out_at) {
+                $reservation->update([
+                    'check_out_at' => $reservation->check_out_at->copy()->setTime(16, 0),
+                ]);
+            }
+
+            return back()->with('success', 'Servicio extra añadido con fecha y hora registrada en la cuenta.');
+        } catch (\Throwable $e) {
+            return back()->withErrors(['error' => $e->getMessage()]);
+        }
     }
 
     public function addPayment(Request $request, Reservation $reservation, PaymentCurrencyService $service): RedirectResponse
@@ -323,14 +346,23 @@ class ReservationController extends Controller
             'payment_method'  => ['required', Rule::in(['cash', 'card', 'transfer'])],
             'currency'        => ['required', Rule::in(['PEN', 'USD', 'EUR'])],
             'amount_original' => ['required', 'numeric', 'min:0.01'],
-            'cash_tendered'   => ['nullable', 'numeric', 'min:0'],
             'change_currency' => ['nullable', Rule::in(['PEN', 'USD', 'EUR'])],
             'reference_code'  => ['nullable', 'string', 'max:60'],
         ]);
 
         try {
-            $service->registerPayment($reservation, $validated, (int) Auth::id());
-            return back()->with('success', 'Pago registrado correctamente.');
+            $payment = $service->registerPayment($reservation, $validated, (int) Auth::id());
+
+            $msg = "Pago registrado por {$payment->currency} " . number_format((float) $payment->amount_original, 2) . " (Equiv. S/ " . number_format((float) $payment->amount_pen, 2) . ").";
+
+            if ((float) $payment->change_amount > 0) {
+                $changeStr = "{$payment->change_currency} " . number_format((float) $payment->change_amount, 2);
+                return back()
+                    ->with('success', $msg . " VUELTO A ENTREGAR: {$changeStr}.")
+                    ->with('change_alert', $changeStr);
+            }
+
+            return back()->with('success', $msg);
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }
@@ -346,6 +378,27 @@ class ReservationController extends Controller
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }
+    }
+
+    public function confirmPreReservation(Request $request, Reservation $reservation): RedirectResponse
+    {
+        if ($reservation->status !== 'pending_confirmation') {
+            return back()->withErrors(['error' => 'Esta reserva ya fue procesada anteriormente.']);
+        }
+
+        $validated = $request->validate([
+            'room_id'    => ['nullable', 'exists:rooms,id'],
+            'staff_note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $reservation->update([
+            'status'  => 'confirmed',
+            'room_id' => $validated['room_id'] ?? $reservation->room_id,
+        ]);
+
+        $roomLabel = $reservation->room ? "Habitación #{$reservation->room->room_number} asignada" : 'Habitación reservada';
+
+        return back()->with('success', "Pre-reserva {$reservation->code} CONFIRMADA ({$roomLabel}). El cliente ya puede visualizar la confirmación y el resumen de su estadía en su portal.");
     }
 
     public function checkOut(Reservation $reservation, ReservationService $service): RedirectResponse

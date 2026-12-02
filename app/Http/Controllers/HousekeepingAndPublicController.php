@@ -23,9 +23,6 @@ use Illuminate\View\View;
 
 class HousekeepingAndPublicController extends Controller
 {
-    /**
-     * Calcula la fecha límite legal de 15 días hábiles desde la creación del reclamo (INDECOPI Perú).
-     */
     private function calculateIndecopiDeadline(Carbon $createdAt): Carbon
     {
         $cursor = $createdAt->copy();
@@ -58,7 +55,6 @@ class HousekeepingAndPublicController extends Controller
         $rooms = $roomsQuery->get();
         $reports = $reportsQuery->limit(40)->get();
 
-        // Asociar a cada reporte el huésped activo o el último huésped que ocupó esa habitación (clave para Lost & Found)
         $reports->each(function ($rep) {
             $lastRes = Reservation::with(['primaryGuest', 'guests'])
                 ->where('room_id', $rep->room_id)
@@ -76,7 +72,6 @@ class HousekeepingAndPublicController extends Controller
     {
         $room->update(['status' => 'available']);
 
-        // Resolver reportes abiertos de limpieza/avería en esa habitación si existían
         HousekeepingReport::where('room_id', $room->id)
             ->whereIn('status', ['open', 'in_progress'])
             ->whereIn('type', ['maintenance_issue', 'supply_request'])
@@ -108,6 +103,14 @@ class HousekeepingAndPublicController extends Controller
         ]);
 
         $room = Room::findOrFail($validated['room_id']);
+
+        $hasPriorStay = Reservation::where('room_id', $room->id)
+            ->whereIn('status', ['checked_in', 'checked_out'])
+            ->exists();
+
+        if (!$hasPriorStay) {
+            return back()->withErrors(['error' => "La habitación #{$room->room_number} nunca ha tenido una estadía previa; no puede tener objetos olvidados ni bloqueos por uso."]);
+        }
 
         $prefix = '';
         if ($validated['type'] === 'maintenance_issue') {
@@ -145,7 +148,6 @@ class HousekeepingAndPublicController extends Controller
             'resolved_by' => Auth::id(),
         ]);
 
-        // Si era una avería que bloqueó la habitación en rojo, liberarla si no está ocupada
         if ($report->type === 'maintenance_issue' && $report->room && $report->room->status === 'blocked') {
             $report->room->update(['status' => 'available']);
         }
@@ -162,11 +164,39 @@ class HousekeepingAndPublicController extends Controller
         $roomTypes = RoomType::all();
         $extraServices = ExtraService::where('is_active', true)->get();
 
-        return view('public.booking', compact('branches', 'roomTypes', 'extraServices'));
+        $myReservations = collect();
+        if (Auth::check()) {
+            /** @var User $user */
+            $user = Auth::user();
+            $myReservations = Reservation::with(['branch', 'roomType', 'room', 'extraServices', 'primaryGuest'])
+                ->whereHas('primaryGuest', function ($q) use ($user) {
+                    $q->where('email', $user->email);
+                    if (!empty($user->document_number)) {
+                        $q->orWhere('document_number', $user->document_number);
+                    }
+                })
+                ->latest()
+                ->get();
+        }
+
+        return view('public.booking', compact('branches', 'roomTypes', 'extraServices', 'myReservations'));
     }
 
     public function storePublicPreReservation(Request $request, ReservationService $service): RedirectResponse
     {
+        if (!Auth::check()) {
+            return back()->withErrors(['error' => 'Debes iniciar sesión o registrarte para enviar una pre-reserva.']);
+        }
+
+        /** @var User $user */
+        $user = Auth::user();
+        $docType = strtoupper($request->input('document_type', 'DNI'));
+
+        $docRules = match ($docType) {
+            'DNI'   => ['required', 'regex:/^[0-9]{8}$/'],
+            default => ['required', 'regex:/^[A-Za-z0-9]{6,12}$/'],
+        };
+
         $validated = $request->validate([
             'branch_id'       => ['required', 'exists:branches,id'],
             'room_type_id'    => ['required', 'exists:room_types,id'],
@@ -175,36 +205,63 @@ class HousekeepingAndPublicController extends Controller
             'adults_count'    => ['required', 'integer', 'min:1', 'max:4'],
             'children_count'  => ['required', 'integer', 'min:0', 'max:1'],
             'document_type'   => ['required', Rule::in(['DNI', 'PASAPORTE', 'CE'])],
-            'document_number' => ['required', 'string', 'max:30'],
+            'document_number' => $docRules,
             'full_name'       => ['required', 'string', 'max:150'],
             'nationality'     => ['required', 'string', 'max:80'],
-            'phone'           => ['required', 'string', 'max:30'],
+            'phone_prefix'    => ['required', 'regex:/^\+[0-9]{1,4}$/'],
+            'phone_number'    => ['required', 'regex:/^[0-9]{7,12}$/'],
             'email'           => ['required', 'email', 'max:120'],
             'extras'          => ['nullable', 'array'],
+        ], [
+            'document_number.regex' => $docType === 'DNI'
+                ? 'El DNI debe contener exactamente 8 dígitos numéricos.'
+                : 'El Pasaporte o CE debe tener entre 6 y 12 caracteres alfanuméricos.',
+            'phone_number.regex'    => 'El número de celular debe contener entre 7 y 12 dígitos numéricos sin espacios ni letras.',
         ]);
+
+        $finalDocNumber = !empty($user->document_number)
+            ? strtoupper($user->document_number)
+            : strtoupper(trim($validated['document_number']));
+
+        $fullPhone = $validated['phone_prefix'] . ' ' . $validated['phone_number'];
+
+        // Verificar si solicitó Late Check-out para fijar salida a las 16:00 (4 PM) en vez de 11:00 AM
+        $hasLateCheckout = false;
+        foreach ($validated['extras'] ?? [] as $serviceId => $qty) {
+            if ((int) $qty > 0) {
+                $srv = ExtraService::find($serviceId);
+                if ($srv && str_contains(mb_strtolower($srv->name), 'late check')) {
+                    $hasLateCheckout = true;
+                }
+            }
+        }
 
         $roomType = RoomType::findOrFail($validated['room_type_id']);
         $checkIn = Carbon::parse($validated['check_in_at'])->setTime(14, 0);
-        $checkOut = Carbon::parse($validated['check_out_at'])->setTime(12, 0);
+        $checkOut = Carbon::parse($validated['check_out_at'])->setTime($hasLateCheckout ? 16 : 11, 0);
 
         try {
             $service->validateCapacityAndGuests(
                 $roomType,
                 (int) $validated['adults_count'],
                 (int) $validated['children_count'],
-                [['document_type' => $validated['document_type'], 'document_number' => $validated['document_number']]],
+                [['document_type' => $validated['document_type'], 'document_number' => $finalDocNumber]],
                 $checkIn,
                 $checkOut
             );
 
-            $reservation = DB::transaction(function () use ($validated, $roomType, $checkIn, $checkOut, $service) {
-                $guest = Guest::firstOrCreate(
-                    ['document_type' => $validated['document_type'], 'document_number' => $validated['document_number']],
+            $reservation = DB::transaction(function () use ($validated, $user, $finalDocNumber, $fullPhone, $roomType, $checkIn, $checkOut, $service) {
+                if (empty($user->document_number)) {
+                    $user->update(['document_number' => $finalDocNumber]);
+                }
+
+                $guest = Guest::updateOrCreate(
+                    ['document_type' => $validated['document_type'], 'document_number' => $finalDocNumber],
                     [
-                        'full_name'   => $validated['full_name'],
-                        'nationality' => $validated['nationality'],
-                        'phone'       => $validated['phone'],
-                        'email'       => $validated['email'],
+                        'full_name'   => $user->name,
+                        'nationality' => trim($validated['nationality']),
+                        'phone'       => $fullPhone,
+                        'email'       => $user->email,
                     ]
                 );
 
@@ -232,16 +289,27 @@ class HousekeepingAndPublicController extends Controller
                     'exited_at'  => $checkOut,
                 ]);
 
+                $totalGuests = max(1, (int) $validated['adults_count'] + (int) $validated['children_count']);
                 foreach ($validated['extras'] ?? [] as $serviceId => $qty) {
-                    if ((int) $qty > 0) {
-                        $service->addExtraService($reservation, (int) $serviceId, (int) $qty, 'booking');
+                    $qtyInt = (int) $qty;
+                    if ($qtyInt <= 0) {
+                        continue;
                     }
+                    $srvModel = ExtraService::find($serviceId);
+                    if (!$srvModel || !$srvModel->is_active) {
+                        continue;
+                    }
+                    $maxAllowed = $srvModel->maxAllowedFor($nights, $totalGuests);
+                    $qtyInt = min($qtyInt, $maxAllowed);
+
+                    $service->addExtraService($reservation, (int) $serviceId, $qtyInt, 'booking');
                 }
 
                 return $reservation;
             });
 
-            return back()->with('success', "¡Pre-reserva {$reservation->code} enviada! Recepción validará sus datos y confirmará su habitación.");
+            return redirect()->route('public.booking', ['clear_draft' => 1])
+                ->with('success', "¡Pre-reserva {$reservation->code} enviada con éxito! Puedes revisar su estado y confirmación en tu panel 'Mis Reservas' aquí abajo.");
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()])->withInput();
         }
@@ -266,7 +334,6 @@ class HousekeepingAndPublicController extends Controller
 
         $complaints = $query->paginate(15);
 
-        // Calcular fecha límite individual (15 días hábiles desde created_at) para cada solicitud
         $complaints->getCollection()->transform(function (ComplaintBook $c) {
             $deadline = $c->response_deadline_at
                 ? Carbon::parse($c->response_deadline_at)
