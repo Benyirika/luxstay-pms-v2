@@ -23,7 +23,25 @@ use Illuminate\View\View;
 
 class HousekeepingAndPublicController extends Controller
 {
-    // --- MÓDULO HOUSEKEEPING (PWA MÓVIL) ---
+    /**
+     * Calcula la fecha límite legal de 15 días hábiles desde la creación del reclamo (INDECOPI Perú).
+     */
+    private function calculateIndecopiDeadline(Carbon $createdAt): Carbon
+    {
+        $cursor = $createdAt->copy();
+        $businessDaysAdded = 0;
+
+        while ($businessDaysAdded < 15) {
+            $cursor->addDay();
+            if (!$cursor->isWeekend()) {
+                $businessDaysAdded++;
+            }
+        }
+
+        return $cursor;
+    }
+
+    // --- MÓDULO HOUSEKEEPING (PWA MÓVIL Y LOST & FOUND) ---
     public function housekeepingIndex(): View
     {
         /** @var User $user */
@@ -38,7 +56,18 @@ class HousekeepingAndPublicController extends Controller
         }
 
         $rooms = $roomsQuery->get();
-        $reports = $reportsQuery->limit(25)->get();
+        $reports = $reportsQuery->limit(40)->get();
+
+        // Asociar a cada reporte el huésped activo o el último huésped que ocupó esa habitación (clave para Lost & Found)
+        $reports->each(function ($rep) {
+            $lastRes = Reservation::with(['primaryGuest', 'guests'])
+                ->where('room_id', $rep->room_id)
+                ->whereIn('status', ['checked_in', 'checked_out'])
+                ->orderByDesc('check_in_at')
+                ->first();
+
+            $rep->associated_reservation = $lastRes;
+        });
 
         return view('housekeeping.index', compact('rooms', 'reports'));
     }
@@ -47,43 +76,83 @@ class HousekeepingAndPublicController extends Controller
     {
         $room->update(['status' => 'available']);
 
+        // Resolver reportes abiertos de limpieza/avería en esa habitación si existían
+        HousekeepingReport::where('room_id', $room->id)
+            ->whereIn('status', ['open', 'in_progress'])
+            ->whereIn('type', ['maintenance_issue', 'supply_request'])
+            ->update([
+                'status'      => 'resolved',
+                'resolved_by' => Auth::id(),
+            ]);
+
         HousekeepingReport::create([
             'branch_id'   => $room->branch_id,
             'room_id'     => $room->id,
             'type'        => 'cleaning_done',
-            'description' => "Habitación #{$room->room_number} higienizada y lista para huéspedes.",
+            'description' => "Habitación #{$room->room_number} higienizada/reparada y habilitada como Libre.",
             'status'      => 'resolved',
             'reported_by' => Auth::id(),
             'resolved_by' => Auth::id(),
         ]);
 
-        return back()->with('success', "Habitación #{$room->room_number} marcada como LIBRE y limpia.");
+        return back()->with('success', "Habitación #{$room->room_number} marcada como LIBRE y lista para huéspedes.");
     }
 
     public function storeHousekeepingReport(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'room_id'     => ['required', 'exists:rooms,id'],
-            'type'        => ['required', Rule::in(['maintenance_issue', 'supply_request', 'lost_and_found'])],
-            'description' => ['required', 'string', 'min:5', 'max:500'],
+            'room_id'        => ['required', 'exists:rooms,id'],
+            'type'           => ['required', Rule::in(['maintenance_issue', 'supply_request', 'lost_and_found'])],
+            'responsibility' => ['nullable', Rule::in(['hotel', 'client'])],
+            'description'    => ['required', 'string', 'min:5', 'max:500'],
         ]);
 
         $room = Room::findOrFail($validated['room_id']);
+
+        $prefix = '';
+        if ($validated['type'] === 'maintenance_issue') {
+            $prefix = ($validated['responsibility'] ?? 'hotel') === 'client'
+                ? '[CLIENTE - Mal uso/Daño] '
+                : '[HOTEL - Desperfecto técnico] ';
+        }
 
         HousekeepingReport::create([
             'branch_id'   => $room->branch_id,
             'room_id'     => $room->id,
             'type'        => $validated['type'],
-            'description' => $validated['description'],
+            'description' => $prefix . $validated['description'],
             'status'      => 'open',
             'reported_by' => Auth::id(),
         ]);
 
         if ($validated['type'] === 'maintenance_issue' && $room->status !== 'occupied') {
-            $room->update(['status' => 'maintenance']);
+            $room->update(['status' => 'blocked']);
         }
 
-        return back()->with('success', 'Reporte enviado a Recepción en tiempo real.');
+        $msg = $validated['type'] === 'maintenance_issue'
+            ? "Avería registrada. Habitación #{$room->room_number} marcada en ROJO (Bloqueada) hasta reparar la falla."
+            : 'Reporte enviado a Recepción en tiempo real.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function resolveHousekeepingReport(HousekeepingReport $report): RedirectResponse
+    {
+        $newStatus = $report->type === 'lost_and_found' ? 'returned_to_guest' : 'resolved';
+
+        $report->update([
+            'status'      => $newStatus,
+            'resolved_by' => Auth::id(),
+        ]);
+
+        // Si era una avería que bloqueó la habitación en rojo, liberarla si no está ocupada
+        if ($report->type === 'maintenance_issue' && $report->room && $report->room->status === 'blocked') {
+            $report->room->update(['status' => 'available']);
+        }
+
+        return back()->with('success', $report->type === 'lost_and_found'
+            ? 'Objeto marcado como devuelto/entregado al huésped.'
+            : 'Incidencia resuelta y habitación habilitada.');
     }
 
     // --- PORTAL PÚBLICO WEB TIPO BOOKING (/reservar) ---
@@ -178,12 +247,11 @@ class HousekeepingAndPublicController extends Controller
         }
     }
 
-    // --- LIBRO DE RECLAMACIONES VIRTUAL ---
+    // --- LIBRO DE RECLAMACIONES VIRTUAL (NORMATIVA INDECOPI PERÚ) ---
     public function complaintsIndex(Request $request): View
     {
         $branches = Branch::where('is_active', true)->get();
 
-        // Contadores globales y por sede
         $totalComplaints = ComplaintBook::count();
         $pendingComplaints = ComplaintBook::where('status', 'pending')->count();
         $byBranchCounts = Branch::withCount('complaints')->get();
@@ -198,39 +266,73 @@ class HousekeepingAndPublicController extends Controller
 
         $complaints = $query->paginate(15);
 
+        // Calcular fecha límite individual (15 días hábiles desde created_at) para cada solicitud
+        $complaints->getCollection()->transform(function (ComplaintBook $c) {
+            $deadline = $c->response_deadline_at
+                ? Carbon::parse($c->response_deadline_at)
+                : $this->calculateIndecopiDeadline($c->created_at);
+
+            $c->deadline_iso = $deadline->toIso8601String();
+            $c->deadline_formatted = $deadline->format('d/m/Y H:i');
+            $c->created_formatted = $c->created_at->format('d/m/Y H:i');
+
+            return $c;
+        });
+
         return view('complaints.index', compact('branches', 'complaints', 'totalComplaints', 'pendingComplaints', 'byBranchCounts'));
     }
 
     public function storeComplaint(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'branch_id'         => ['required', 'exists:branches,id'],
-            'consumer_name'     => ['required', 'string', 'max:150'],
-            'consumer_document' => ['required', 'string', 'max:30'],
-            'consumer_email'    => ['required', 'email', 'max:120'],
-            'consumer_phone'    => ['nullable', 'string', 'max:30'],
-            'record_type'       => ['required', Rule::in(['reclamo', 'queja', 'consulta'])],
-            'detail'            => ['required', 'string', 'min:10'],
-            'consumer_request'  => ['required', 'string', 'min:5'],
+            'branch_id'                   => ['required', 'exists:branches,id'],
+            'consumer_name'               => ['required', 'string', 'max:150'],
+            'consumer_document'           => ['required', 'string', 'max:30'],
+            'consumer_email'              => ['required', 'email', 'max:120'],
+            'consumer_phone'              => ['required', 'string', 'max:30'],
+            'consumer_address'            => ['required', 'string', 'max:250'],
+            'is_minor'                    => ['nullable', 'boolean'],
+            'guardian_name'               => ['required_if:is_minor,1', 'nullable', 'string', 'max:150'],
+            'guardian_address'            => ['required_if:is_minor,1', 'nullable', 'string', 'max:250'],
+            'guardian_phone'              => ['required_if:is_minor,1', 'nullable', 'string', 'max:30'],
+            'guardian_email'              => ['required_if:is_minor,1', 'nullable', 'email', 'max:120'],
+            'record_type'                 => ['required', Rule::in(['reclamo', 'queja', 'consulta'])],
+            'contracted_good_type'        => ['required', Rule::in(['servicio', 'producto'])],
+            'contracted_good_description' => ['required', 'string', 'max:250'],
+            'claimed_amount_pen'          => ['nullable', 'numeric', 'min:0'],
+            'detail'                      => ['required', 'string', 'min:10'],
+            'consumer_request'            => ['required', 'string', 'min:5'],
         ]);
 
         $branch = Branch::findOrFail($validated['branch_id']);
-        $code = 'REC-' . $branch->code . '-' . now()->format('Y') . '-' . strtoupper(Str::random(5));
+        $code = 'HR-' . $branch->code . '-' . now()->format('Y') . '-' . strtoupper(Str::random(5));
+        $now = now();
+        $deadline = $this->calculateIndecopiDeadline($now);
 
         ComplaintBook::create([
-            'tracking_code'     => $code,
-            'branch_id'         => $branch->id,
-            'consumer_name'     => $validated['consumer_name'],
-            'consumer_document' => $validated['consumer_document'],
-            'consumer_email'    => $validated['consumer_email'],
-            'consumer_phone'    => $validated['consumer_phone'] ?? null,
-            'record_type'       => $validated['record_type'],
-            'detail'            => $validated['detail'],
-            'consumer_request'  => $validated['consumer_request'],
-            'status'            => 'pending',
+            'tracking_code'               => $code,
+            'branch_id'                   => $branch->id,
+            'consumer_name'               => $validated['consumer_name'],
+            'consumer_document'           => $validated['consumer_document'],
+            'consumer_email'              => $validated['consumer_email'],
+            'consumer_phone'              => $validated['consumer_phone'],
+            'consumer_address'            => $validated['consumer_address'],
+            'is_minor'                    => $request->boolean('is_minor'),
+            'guardian_name'               => $request->boolean('is_minor') ? ($validated['guardian_name'] ?? null) : null,
+            'guardian_address'            => $request->boolean('is_minor') ? ($validated['guardian_address'] ?? null) : null,
+            'guardian_phone'              => $request->boolean('is_minor') ? ($validated['guardian_phone'] ?? null) : null,
+            'guardian_email'              => $request->boolean('is_minor') ? ($validated['guardian_email'] ?? null) : null,
+            'record_type'                 => $validated['record_type'],
+            'contracted_good_type'        => $validated['contracted_good_type'],
+            'contracted_good_description' => $validated['contracted_good_description'],
+            'claimed_amount_pen'          => $validated['claimed_amount_pen'] ?? 0,
+            'detail'                      => $validated['detail'],
+            'consumer_request'            => $validated['consumer_request'],
+            'status'                      => 'pending',
+            'response_deadline_at'        => $deadline,
         ]);
 
-        return back()->with('success', "Registro enviado con código {$code}. Nuestro equipo responderá a su correo electrónico.");
+        return back()->with('success', "Hoja de Reclamación {$code} registrada. Plazo máximo legal de respuesta: 15 días hábiles (hasta el {$deadline->format('d/m/Y H:i')}).");
     }
 
     public function replyComplaint(Request $request, ComplaintBook $complaint): RedirectResponse

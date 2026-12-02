@@ -13,12 +13,28 @@ use App\Domain\Incidents\Models\HousekeepingReport;
 use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\Reservation;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class DemoDataSeeder extends Seeder
 {
+    private function calculateIndecopiDeadline(Carbon $createdAt): Carbon
+    {
+        $cursor = $createdAt->copy();
+        $businessDaysAdded = 0;
+
+        while ($businessDaysAdded < 15) {
+            $cursor->addDay();
+            if (!$cursor->isWeekend()) {
+                $businessDaysAdded++;
+            }
+        }
+
+        return $cursor;
+    }
+
     public function run(): void
     {
         $branches = Branch::with('rooms')->where('is_active', true)->get();
@@ -180,8 +196,8 @@ class DemoDataSeeder extends Seeder
                     'subtotal_pen'     => $extraItem->price_pen,
                     'added_stage'      => 'booking',
                     'added_by'         => $reception?->id,
-                    'created_at'       => now(),
-                    'updated_at'       => now(),
+                    'created_at'       => $checkIn,
+                    'updated_at'       => $checkIn,
                 ]);
             }
 
@@ -217,46 +233,167 @@ class DemoDataSeeder extends Seeder
         }
 
         // =====================================================================
-        // 2. 6 REGISTROS EN EL LIBRO DE RECLAMACIONES (status: pending | answered)
+        // 2. 6 REGISTROS EN EL LIBRO DE RECLAMACIONES (INDECOPI + Fechas Escalonadas)
         // =====================================================================
         $complaintsSample = [
-            ['reclamo', 'Sophie Laurent', 'FR8945120', 'sophie.laurent@travel.fr', '+33612457890', 'El agua caliente tardó 15 minutos en salir durante la mañana en la habitación.', 'Solicito revisión técnica inmediata y cortesía de desayuno.', 'pending', null],
-            ['queja', 'Carlos Mendoza Quispe', '45891230', 'carlos.mendoza@correo.pe', '984112233', 'Demora de 20 minutos en el traslado contratado desde la estación de Ollantaytambo.', 'Mayor puntualidad del transporte tercerizado.', 'answered', 'Pedimos disculpas por la demora ocasionada por tráfico ferroviario. Se reembolsó el 100% del traslado.'],
-            ['reclamo', 'Hannah Müller', 'DE4451289', 'hannah.mueller@berlin.de', '+491701234567', 'Cargo duplicado por servicio de minibar al momento del pre-check-out.', 'Anulación inmediata del cobro duplicado.', 'answered', 'Verificado en caja: se extornó el cargo duplicado y se envió el comprobante rectificado a su correo.'],
-            ['queja', 'Valeria Rojas Huamán', '71234589', 'valeria.rojas@gmail.com', '951223344', 'Ruido proveniente del pasillo en horas de descanso nocturno.', 'Reforzar control de silencio después de las 10:00 PM.', 'pending', null],
-            ['reclamo', 'Hiroshi Takahashi', 'JP9985412', 'h.takahashi@tokyo.jp', '+819012345678', 'Señal Wi-Fi intermitente en el tercer piso del ala colonial.', 'Estabilizar conectividad para videollamadas.', 'pending', null],
-            ['consulta', 'Andrea Castillo Paredes', '43219876', 'andrea.castillo@cusco.pe', '963852741', 'Falta de opciones sin gluten en el buffet de desayuno.', 'Incluir variedad sin gluten en carta matutina.', 'answered', 'Nuestro chef incorporó pan y cereales certificados sin gluten en las 3 sedes de LuxStay.'],
+            // 0: Hace 18 días calendario (~13 días hábiles transcurridos -> quedan ~2 días hábiles en ROJO crítico)
+            [
+                'record_type'                 => 'reclamo',
+                'consumer_name'               => 'Sophie Laurent',
+                'consumer_document'           => 'FR8945120',
+                'consumer_email'              => 'sophie.laurent@travel.fr',
+                'consumer_phone'              => '+33612457890',
+                'consumer_address'            => '14 Rue de Rivoli, París, Francia',
+                'is_minor'                    => false,
+                'contracted_good_type'        => 'servicio',
+                'contracted_good_description' => 'Hospedaje 2 noches en Doble Twin',
+                'claimed_amount_pen'          => 440.00,
+                'detail'                      => 'El agua caliente tardó 15 minutos en salir durante la mañana en la habitación.',
+                'consumer_request'            => 'Solicito revisión técnica inmediata y cortesía de desayuno.',
+                'status'                      => 'pending',
+                'hotel_response'              => null,
+                'days_ago'                    => 18,
+            ],
+            // 1: Respondido
+            [
+                'record_type'                 => 'queja',
+                'consumer_name'               => 'Carlos Mendoza Quispe',
+                'consumer_document'           => '45891230',
+                'consumer_email'              => 'carlos.mendoza@correo.pe',
+                'consumer_phone'              => '984112233',
+                'consumer_address'            => 'Av. La Cultura 1420, Wanchaq, Cusco',
+                'is_minor'                    => false,
+                'contracted_good_type'        => 'servicio',
+                'contracted_good_description' => 'Traslado privado estación Ollantaytambo',
+                'claimed_amount_pen'          => 120.00,
+                'detail'                      => 'Demora de 20 minutos en el traslado contratado desde la estación ferroviaria.',
+                'consumer_request'            => 'Mayor puntualidad del transporte tercerizado y devolución parcial.',
+                'status'                      => 'answered',
+                'hotel_response'              => 'Pedimos disculpas por la demora ocasionada por tráfico ferroviario. Se reembolsó el 100% del traslado.',
+                'days_ago'                    => 14,
+            ],
+            // 2: Respondido
+            [
+                'record_type'                 => 'reclamo',
+                'consumer_name'               => 'Hannah Müller',
+                'consumer_document'           => 'DE4451289',
+                'consumer_email'              => 'hannah.mueller@berlin.de',
+                'consumer_phone'              => '+491701234567',
+                'consumer_address'            => 'Torstrasse 88, Berlín, Alemania',
+                'is_minor'                    => false,
+                'contracted_good_type'        => 'producto',
+                'contracted_good_description' => 'Consumo de Minibar en habitación',
+                'claimed_amount_pen'          => 65.00,
+                'detail'                      => 'Cargo duplicado por servicio de minibar al momento del pre-check-out.',
+                'consumer_request'            => 'Anulación inmediata del cobro duplicado.',
+                'status'                      => 'answered',
+                'hotel_response'              => 'Verificado en caja: se extornó el cargo duplicado y se envió el comprobante rectificado a su correo.',
+                'days_ago'                    => 9,
+            ],
+            // 3: Hace 11 días calendario (~8 días hábiles transcurridos -> quedan ~7 días hábiles en ÁMBAR)
+            [
+                'record_type'                 => 'queja',
+                'consumer_name'               => 'Valeria Rojas Huamán',
+                'consumer_document'           => '71234589',
+                'consumer_email'              => 'valeria.rojas@gmail.com',
+                'consumer_phone'              => '951223344',
+                'consumer_address'            => 'Calle Los Sauces 215, San Isidro, Lima',
+                'is_minor'                    => false,
+                'contracted_good_type'        => 'servicio',
+                'contracted_good_description' => 'Estadía en Triple Familiar',
+                'claimed_amount_pen'          => 0.00,
+                'detail'                      => 'Ruido proveniente del pasillo en horas de descanso nocturno.',
+                'consumer_request'            => 'Reforzar control de silencio después de las 10:00 PM.',
+                'status'                      => 'pending',
+                'hotel_response'              => null,
+                'days_ago'                    => 11,
+            ],
+            // 4: Hace 2 días calendario (quedan ~13 días hábiles en VERDE)
+            [
+                'record_type'                 => 'reclamo',
+                'consumer_name'               => 'Hiroshi Takahashi',
+                'consumer_document'           => 'JP9985412',
+                'consumer_email'              => 'h.takahashi@tokyo.jp',
+                'consumer_phone'              => '+819012345678',
+                'consumer_address'            => 'Shibuya-ku 2-21-1, Tokio, Japón',
+                'is_minor'                    => false,
+                'contracted_good_type'        => 'servicio',
+                'contracted_good_description' => 'Servicio de Internet Wi-Fi en Suite',
+                'claimed_amount_pen'          => 150.00,
+                'detail'                      => 'Señal Wi-Fi intermitente en el tercer piso del ala colonial.',
+                'consumer_request'            => 'Estabilizar conectividad para videollamadas.',
+                'status'                      => 'pending',
+                'hotel_response'              => null,
+                'days_ago'                    => 2,
+            ],
+            // 5: Respondido (Consumidor menor de edad con representante legal)
+            [
+                'record_type'                 => 'consulta',
+                'consumer_name'               => 'Mateo Castillo Paredes',
+                'consumer_document'           => '78945612',
+                'consumer_email'              => 'andrea.castillo@cusco.pe',
+                'consumer_phone'              => '963852741',
+                'consumer_address'            => 'Urb. Magisterio 2da Etapa D-14, Cusco',
+                'is_minor'                    => true,
+                'guardian_name'               => 'Andrea Castillo Paredes',
+                'guardian_address'            => 'Urb. Magisterio 2da Etapa D-14, Cusco',
+                'guardian_phone'              => '963852741',
+                'guardian_email'              => 'andrea.castillo@cusco.pe',
+                'contracted_good_type'        => 'servicio',
+                'contracted_good_description' => 'Desayuno Buffet Andino',
+                'claimed_amount_pen'          => 0.00,
+                'detail'                      => 'Falta de opciones sin gluten en el buffet de desayuno.',
+                'consumer_request'            => 'Incluir variedad sin gluten en carta matutina.',
+                'status'                      => 'answered',
+                'hotel_response'              => 'Nuestro chef incorporó pan y cereales certificados sin gluten en las 3 sedes de LuxStay.',
+                'days_ago'                    => 5,
+            ],
         ];
 
         foreach ($complaintsSample as $i => $c) {
             $branch = $branches[$i % $branches->count()];
             $linkedRes = $createdReservations[$i] ?? null;
+            $createdAt = now()->subDays($c['days_ago'])->subHours($i * 2);
+            $deadline = $this->calculateIndecopiDeadline($createdAt);
 
-            ComplaintBook::create([
-                'tracking_code'     => 'LR-2026-' . str_pad((string) ($i + 101), 4, '0', STR_PAD_LEFT),
-                'branch_id'         => $branch->id,
-                'reservation_id'    => $linkedRes?->id,
-                'consumer_name'     => $c[1],
-                'consumer_document' => $c[2],
-                'consumer_email'    => $c[3],
-                'consumer_phone'    => $c[4],
-                'record_type'       => $c[0],
-                'detail'            => $c[5],
-                'consumer_request'  => $c[6],
-                'hotel_response'    => $c[8],
-                'status'            => $c[7],
-                'answered_at'       => $c[7] === 'answered' ? now()->subHours(4) : null,
+            $complaint = new ComplaintBook([
+                'tracking_code'               => 'LR-2026-' . str_pad((string) ($i + 101), 4, '0', STR_PAD_LEFT),
+                'branch_id'                   => $branch->id,
+                'reservation_id'              => $linkedRes?->id,
+                'consumer_name'               => $c['consumer_name'],
+                'consumer_document'           => $c['consumer_document'],
+                'consumer_email'              => $c['consumer_email'],
+                'consumer_phone'              => $c['consumer_phone'],
+                'consumer_address'            => $c['consumer_address'],
+                'is_minor'                    => $c['is_minor'],
+                'guardian_name'               => $c['guardian_name'] ?? null,
+                'guardian_address'            => $c['guardian_address'] ?? null,
+                'guardian_phone'              => $c['guardian_phone'] ?? null,
+                'guardian_email'              => $c['guardian_email'] ?? null,
+                'record_type'                 => $c['record_type'],
+                'contracted_good_type'        => $c['contracted_good_type'],
+                'contracted_good_description' => $c['contracted_good_description'],
+                'claimed_amount_pen'          => $c['claimed_amount_pen'],
+                'detail'                      => $c['detail'],
+                'consumer_request'            => $c['consumer_request'],
+                'hotel_response'              => $c['hotel_response'],
+                'status'                      => $c['status'],
+                'response_deadline_at'        => $deadline,
+                'answered_at'                 => $c['status'] === 'answered' ? (clone $createdAt)->addDays(2) : null,
             ]);
+            $complaint->created_at = $createdAt;
+            $complaint->updated_at = $createdAt;
+            $complaint->save();
         }
 
         // =====================================================================
-        // 3. 6 REPORTES DE HOUSEKEEPING Y OBJETOS PERDIDOS (LOST & FOUND)
+        // 3. 6 REPORTES DE HOUSEKEEPING Y OBJETOS PERDIDOS (Avería marca habitación en ROJO)
         // =====================================================================
         $hkSamples = [
             ['lost_and_found', '[DEMO] Cargador original Apple MacBook Pro 96W USB-C olvidado junto a la mesa de noche. Guardado en custodia de recepción.', 'dirty'],
             ['lost_and_found', '[DEMO] Pasaporte canadiense a nombre de Claire Dubois y porta-documentos azul hallados en caja fuerte abierta.', 'available'],
             ['lost_and_found', '[DEMO] Cámara compacta Sony RX100 con estuche negro encontrada debajo de la cama tras check-out.', 'dirty'],
-            ['maintenance_issue', '[DEMO] Fuga leve en llave mezcladora del lavabo; requiere ajuste de empaquetadura antes del próximo ingreso.', 'dirty'],
+            ['maintenance_issue', '[DEMO] Fuga leve en llave mezcladora del lavabo; habitación bloqueada en ROJO hasta reparar falla.', 'blocked'],
             ['supply_request', '[DEMO] Reposición completa de kit de amenidades andinas, toallas de cuerpo y batas para suite.', 'dirty'],
             ['cleaning_done', '[DEMO] Limpieza profunda y desinfección vaporizada completada en alfombra lateral.', 'available'],
         ];
@@ -266,8 +403,8 @@ class DemoDataSeeder extends Seeder
             $room = Room::where('branch_id', $branch->id)->where('status', 'available')->first()
                 ?? Room::where('branch_id', $branch->id)->first();
 
-            if ($room && $hk[2] === 'dirty' && $room->status === 'available') {
-                $room->update(['status' => 'dirty']);
+            if ($room && in_array($hk[2], ['dirty', 'blocked']) && $room->status === 'available') {
+                $room->update(['status' => $hk[2]]);
             }
 
             HousekeepingReport::create([
@@ -282,6 +419,6 @@ class DemoDataSeeder extends Seeder
             ]);
         }
 
-        $this->command->info('¡30 registros de prueba generados exitosamente: 18 reservas, 6 reclamaciones y 6 reportes Housekeeping / Lost & Found!');
+        $this->command->info('¡30 registros de prueba generados exitosamente: 18 reservas, 6 reclamaciones INDECOPI con plazos escalonados y 6 reportes Housekeeping / Lost & Found!');
     }
 }

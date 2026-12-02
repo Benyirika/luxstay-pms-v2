@@ -7,17 +7,21 @@
     <!-- Cabecera y Botón Ficha Policial PDF -->
     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-4">
         <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <span class="badge badge-neutral">{{ $reservation->branch->name }}</span>
                 <span class="badge badge-primary uppercase">{{ $reservation->status }}</span>
+                @if($isStayClosedOrExpired)
+                    <span class="badge badge-ghost font-semibold">Estadía Cerrada / Check-out Vencido</span>
+                @endif
                 @if($reservation->checkout_blocked_by_damage)
-                    <span class="badge badge-error font-bold">CHECK-OUT BLOQUEADO POR DESTROZO</span>
+                    <span class="badge badge-error font-bold text-white">CHECK-OUT BLOQUEADO POR DESTROZO</span>
                 @endif
             </div>
             <h1 class="text-2xl font-extrabold text-slate-900 mt-1">Reserva {{ $reservation->code }}</h1>
             <p class="text-xs text-slate-500">
                 Titular: <strong>{{ $reservation->primaryGuest->full_name }}</strong> ({{ $reservation->primaryGuest->document_type }} {{ $reservation->primaryGuest->document_number }}) ·
-                Habitación: <strong>{{ $reservation->room ? '#' . $reservation->room->room_number : 'Pendiente asignar' }}</strong> ({{ $reservation->roomType->name }})
+                Habitación: <strong>{{ $reservation->room ? '#' . $reservation->room->room_number : 'Pendiente asignar' }}</strong> ({{ $reservation->roomType->name }}) ·
+                Check-out programado: <strong>{{ $reservation->check_out_at->format('d/m/Y H:i') }}</strong>
             </p>
         </div>
 
@@ -71,6 +75,18 @@
                     </form>
                 @endif
 
+                @if(in_array($reservation->status, ['checked_out', 'cancelled', 'no_show']))
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+                        <div><strong>Estado final:</strong> {{ strtoupper($reservation->status) }}</div>
+                        @if($reservation->actual_check_in_at)
+                            <div><strong>Check-in real:</strong> {{ $reservation->actual_check_in_at->format('d/m/Y H:i') }}</div>
+                        @endif
+                        @if($reservation->actual_check_out_at)
+                            <div><strong>Check-out real:</strong> {{ $reservation->actual_check_out_at->format('d/m/Y H:i') }}</div>
+                        @endif
+                    </div>
+                @endif
+
                 <!-- Cancelación Escalonada -->
                 @if(in_array($reservation->status, ['pending_confirmation', 'confirmed']))
                     <div class="divider text-xs text-error">Cancelación / No-Show</div>
@@ -92,7 +108,7 @@
             </div>
         </div>
 
-        <!-- Columna 2: Cuenta y Servicios Extra (Agregables en cualquier etapa) -->
+        <!-- Columna 2: Cuenta y Servicios Extra con Fecha y Hora -->
         <div class="card bg-white shadow-sm border border-slate-200">
             <div class="card-body space-y-3">
                 <h2 class="card-title text-base">Estado de Cuenta y Servicios Extra</h2>
@@ -107,24 +123,61 @@
                     <div class="flex justify-between text-amber-700 font-bold"><span>SALDO PENDIENTE:</span> <span>S/ {{ number_format($reservation->pendingBalancePen(), 2) }}</span></div>
                 </div>
 
-                <form method="POST" action="{{ route('reservations.extras.store', $reservation) }}" class="space-y-2 pt-2">
-                    @csrf
-                    <label class="label"><span class="label-text text-xs font-semibold">Añadir Servicio Extra a la Cuenta</span></label>
-                    <select name="extra_service_id" class="select select-bordered select-xs w-full">
-                        @foreach($extraServices as $srv)
-                            <option value="{{ $srv->id }}">{{ $srv->name }} (S/ {{ number_format($srv->price_pen, 2) }})</option>
-                        @endforeach
-                    </select>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input type="number" name="quantity" value="1" min="1" max="20" class="input input-bordered input-xs w-full">
-                        <select name="added_stage" class="select select-bordered select-xs w-full">
-                            <option value="mid_stay">A mitad de estadía</option>
-                            <option value="pre_checkout">Antes de Check-out</option>
-                            <option value="booking">Inicio reserva</option>
+                <!-- Historial Cronológico de Servicios Extra (con fecha y hora) -->
+                <div class="space-y-1.5">
+                    <div class="text-xs font-bold text-slate-700">Detalle de Servicios Solicitados ({{ $extraServicesHistory->count() }}):</div>
+                    @if($extraServicesHistory->isEmpty())
+                        <p class="text-xs text-slate-400 italic">Sin servicios extra registrados en esta reserva.</p>
+                    @else
+                        <div class="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                            @php
+                                $stageNames = [
+                                    'booking'      => 'Inicio reserva',
+                                    'mid_stay'     => 'A mitad de estadía',
+                                    'pre_checkout' => 'Antes de Check-out',
+                                ];
+                            @endphp
+                            @foreach($extraServicesHistory as $item)
+                                <div class="p-2 rounded-lg bg-blue-50/70 border border-blue-200 text-[11px]">
+                                    <div class="flex justify-between font-bold text-slate-900">
+                                        <span>{{ $item->quantity }}x {{ $item->service_name }}</span>
+                                        <span class="text-blue-800">S/ {{ number_format($item->subtotal_pen, 2) }}</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5 flex justify-between">
+                                        <span>Pedido: <strong>{{ \Carbon\Carbon::parse($item->created_at)->format('d/m/Y H:i') }}</strong></span>
+                                        <span>{{ $stageNames[$item->added_stage] ?? $item->added_stage }}</span>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Solo permitir agregar servicios si la estadía sigue activa y no ha vencido su check-out -->
+                @if(!$isStayClosedOrExpired)
+                    <form method="POST" action="{{ route('reservations.extras.store', $reservation) }}" class="space-y-2 pt-2 border-t border-slate-100">
+                        @csrf
+                        <label class="label"><span class="label-text text-xs font-semibold">Añadir Servicio Extra a la Cuenta</span></label>
+                        <select name="extra_service_id" class="select select-bordered select-xs w-full">
+                            @foreach($extraServices as $srv)
+                                <option value="{{ $srv->id }}">{{ $srv->name }} (S/ {{ number_format($srv->price_pen, 2) }})</option>
+                            @endforeach
                         </select>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="number" name="quantity" value="1" min="1" max="20" class="input input-bordered input-xs w-full">
+                            <select name="added_stage" class="select select-bordered select-xs w-full">
+                                <option value="mid_stay">A mitad de estadía</option>
+                                <option value="pre_checkout">Antes de Check-out</option>
+                                <option value="booking">Inicio reserva</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-outline btn-xs w-full">+ Sumar Servicio a la Cuenta</button>
+                    </form>
+                @else
+                    <div class="p-2.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] text-slate-500 text-center">
+                        No se pueden agregar más servicios porque la estadía ya concluyó o pasó la fecha de Check-out.
                     </div>
-                    <button type="submit" class="btn btn-outline btn-xs w-full">+ Sumar Servicio a la Cuenta</button>
-                </form>
+                @endif
             </div>
         </div>
 
@@ -184,22 +237,26 @@
                 <i data-lucide="shield-alert" class="w-5 h-5"></i> Registro de Destrozos en Habitación y Acta de Cargo Digital
             </h2>
 
-            @if($reservation->room_id)
-            <form method="POST" action="{{ route('reservations.damages.store', $reservation) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-rose-50/50 p-3 rounded-xl border border-rose-200">
-                @csrf
-                <select name="damage_catalog_id" class="select select-bordered select-xs w-full">
-                    <option value="">Catálogo base (opcional)...</option>
-                    @foreach($damageCatalog as $dc)
-                        <option value="{{ $dc->id }}">{{ $dc->item_name }} (Ref: S/ {{ $dc->suggested_penalty_pen }})</option>
-                    @endforeach
-                </select>
-                <input type="text" name="description" required placeholder="Descripción corta del destrozo" class="input input-bordered input-xs w-full">
-                <input type="number" step="0.01" name="penalty_amount_pen" required placeholder="Monto penalidad libre (S/)" class="input input-bordered input-xs w-full">
-                <input type="text" name="staff_note" required placeholder="Nota obligatoria explicando gravedad..." class="input input-bordered input-xs w-full">
-                <div class="md:col-span-4 flex justify-end">
-                    <button type="submit" class="btn btn-error btn-xs text-white">Registrar Destrozo y Bloquear Check-Out</button>
+            @if($reservation->room_id && !$isStayClosedOrExpired)
+                <form method="POST" action="{{ route('reservations.damages.store', $reservation) }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-rose-50/50 p-3 rounded-xl border border-rose-200">
+                    @csrf
+                    <select name="damage_catalog_id" class="select select-bordered select-xs w-full">
+                        <option value="">Catálogo base (opcional)...</option>
+                        @foreach($damageCatalog as $dc)
+                            <option value="{{ $dc->id }}">{{ $dc->item_name }} (Ref: S/ {{ $dc->suggested_penalty_pen }})</option>
+                        @endforeach
+                    </select>
+                    <input type="text" name="description" required placeholder="Descripción corta del destrozo" class="input input-bordered input-xs w-full">
+                    <input type="number" step="0.01" name="penalty_amount_pen" required placeholder="Monto penalidad libre (S/)" class="input input-bordered input-xs w-full">
+                    <input type="text" name="staff_note" required placeholder="Nota obligatoria explicando gravedad..." class="input input-bordered input-xs w-full">
+                    <div class="md:col-span-4 flex justify-end">
+                        <button type="submit" class="btn btn-error btn-xs text-white">Registrar Destrozo y Bloquear Check-Out</button>
+                    </div>
+                </form>
+            @elseif($isStayClosedOrExpired)
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                    El registro de nuevos destrozos está deshabilitado porque esta reserva ya finalizó (Check-out realizado o fecha de salida vencida).
                 </div>
-            </form>
             @endif
 
             @foreach($reservation->damages as $dmg)

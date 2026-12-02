@@ -96,7 +96,7 @@
             </div>
         </div>
 
-        <!-- Gráfico 2: Tipos de Habitación Más Cotizados (Con Selector por Sede) -->
+        <!-- Gráfico 2: Tipos de Habitación Más Cotizados (Cambio instantáneo sin recargar) -->
         <div class="card bg-white shadow-sm border border-slate-200">
             <div class="card-body space-y-3">
                 <div class="flex flex-wrap justify-between items-center gap-2">
@@ -106,38 +106,26 @@
                             Tipos de Habitación Más Cotizados
                         </h3>
                         <p class="text-xs text-slate-500">
-                            Mostrando: <strong class="text-primary">{{ $selectedBranch ? $selectedBranch->name : 'Todas las Sedes (Consolidado Global)' }}</strong>
+                            Mostrando: <strong id="donutScopeLabel" class="text-primary">Todas las Sedes (Consolidado Global)</strong>
                         </p>
                     </div>
 
-                    <!-- Botones para cambiar de sede -->
-                    <div class="flex flex-wrap gap-1">
-                        <a href="{{ route('admin.dashboard', ['period' => $period]) }}"
-                           class="btn btn-xs {{ !$selectedBranch ? 'btn-neutral' : 'btn-ghost' }}">
-                            Global
-                        </a>
+                    <!-- Botones JS sin recarga de página -->
+                    <div class="flex flex-wrap gap-1" id="donutScopeButtons">
+                        <button type="button" data-scope="global" class="btn btn-xs btn-neutral">Global</button>
                         @foreach($branches as $b)
-                            <a href="{{ route('admin.dashboard', ['period' => $period, 'branch_id' => $b->id]) }}"
-                               class="btn btn-xs {{ $selectedBranch?->id === $b->id ? 'btn-primary' : 'btn-ghost' }}">
-                                {{ $b->code }}
-                            </a>
+                            <button type="button" data-scope="branch_{{ $b->id }}" class="btn btn-xs btn-ghost">{{ $b->code }}</button>
                         @endforeach
                     </div>
                 </div>
 
-                @php $totalRoomBookings = $topRoomTypes->sum('count'); @endphp
+                <div id="roomTypesEmpty" class="hidden h-[250px] flex-col items-center justify-center text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 p-6">
+                    <i data-lucide="pie-chart" class="w-10 h-10 text-slate-300 mb-2"></i>
+                    <div class="font-bold text-slate-600 text-sm">Sin reservas registradas (0%)</div>
+                    <p class="text-xs text-slate-400 mt-1">No hay habitaciones reservadas en esta sede para este periodo.</p>
+                </div>
 
-                @if($totalRoomBookings === 0)
-                    <div class="h-[250px] flex flex-col items-center justify-center text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 p-6">
-                        <i data-lucide="pie-chart" class="w-10 h-10 text-slate-300 mb-2"></i>
-                        <div class="font-bold text-slate-600 text-sm">Sin reservas registradas (0%)</div>
-                        <p class="text-xs text-slate-400 mt-1">
-                            Aún no hay habitaciones reservadas en <strong>{{ $selectedBranch ? $selectedBranch->name : 'ninguna sede' }}</strong> para este periodo.
-                        </p>
-                    </div>
-                @else
-                    <div id="roomTypesChart" class="min-h-[260px]"></div>
-                @endif
+                <div id="roomTypesChart" class="min-h-[260px]"></div>
             </div>
         </div>
     </div>
@@ -171,7 +159,7 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    const branchNames = @json($branchStats->pluck('name'));
+    const branchShortNames = @json($branchStats->pluck('short_name'));
     const branchRevenues = @json($branchStats->pluck('revenue_pen'));
     const maxRevenue = Math.max(...branchRevenues, 0);
 
@@ -179,11 +167,13 @@ document.addEventListener('DOMContentLoaded', () => {
         chart: { type: 'bar', height: 290, toolbar: { show: false } },
         series: [{ name: 'Ingresos (S/ PEN)', data: branchRevenues }],
         xaxis: {
-            categories: branchNames,
+            categories: branchShortNames,
+            tickPlacement: 'on',
             labels: {
                 rotate: 0,
                 trim: false,
-                style: { fontSize: '11px', fontWeight: 600 }
+                hideOverlappingLabels: false,
+                style: { fontSize: '12px', fontWeight: 700, colors: '#1e293b' }
             }
         },
         yaxis: {
@@ -206,27 +196,60 @@ document.addEventListener('DOMContentLoaded', () => {
             style: { colors: ['#1e293b'], fontSize: '11px' }
         },
         colors: ['#f59e0b'],
-        plotOptions: { bar: { borderRadius: 6, columnWidth: '45%' } }
+        plotOptions: { bar: { borderRadius: 6, columnWidth: '42%' } }
     }).render();
 
-    const roomChartEl = document.querySelector('#roomTypesChart');
-    if (roomChartEl) {
-        const roomLabels = @json($topRoomTypes->pluck('name'));
-        const roomCounts = @json($topRoomTypes->pluck('count'));
+    // Gráfico circular dinámico sin recargar la página
+    const scopesData = @json($roomTypesByScope);
+    const chartEl = document.querySelector('#roomTypesChart');
+    const emptyEl = document.querySelector('#roomTypesEmpty');
+    const labelEl = document.querySelector('#donutScopeLabel');
 
-        new ApexCharts(roomChartEl, {
-            chart: { type: 'donut', height: 260 },
-            series: roomCounts,
-            labels: roomLabels,
-            colors: ['#0f172a', '#d97706', '#2563eb', '#059669', '#7c3aed', '#db2777'],
-            legend: { position: 'right' },
-            tooltip: {
-                y: {
-                    formatter: (val) => val + (val === 1 ? ' reserva' : ' reservas')
-                }
+    let donutChart = new ApexCharts(chartEl, {
+        chart: { type: 'donut', height: 260, animations: { enabled: true, speed: 350 } },
+        series: scopesData.global.counts,
+        labels: scopesData.global.labels,
+        colors: ['#0f172a', '#d97706', '#2563eb', '#059669', '#7c3aed', '#db2777'],
+        legend: { position: 'right' },
+        tooltip: {
+            y: {
+                formatter: (val) => val + (val === 1 ? ' reserva' : ' reservas')
             }
-        }).render();
-    }
+        }
+    });
+    donutChart.render();
+
+    const updateDonutScope = (scopeKey) => {
+        const current = scopesData[scopeKey] || scopesData.global;
+        labelEl.textContent = current.label;
+        const total = current.counts.reduce((a, b) => a + b, 0);
+
+        if (total === 0) {
+            chartEl.classList.add('hidden');
+            emptyEl.classList.remove('hidden');
+            emptyEl.classList.add('flex');
+        } else {
+            emptyEl.classList.add('hidden');
+            emptyEl.classList.remove('flex');
+            chartEl.classList.remove('hidden');
+            donutChart.updateOptions({ labels: current.labels });
+            donutChart.updateSeries(current.counts);
+        }
+    };
+
+    updateDonutScope('global');
+
+    document.querySelectorAll('#donutScopeButtons button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('#donutScopeButtons button').forEach(b => {
+                b.classList.remove('btn-neutral', 'btn-primary');
+                b.classList.add('btn-ghost');
+            });
+            btn.classList.remove('btn-ghost');
+            btn.classList.add(btn.dataset.scope === 'global' ? 'btn-neutral' : 'btn-primary');
+            updateDonutScope(btn.dataset.scope);
+        });
+    });
 });
 </script>
 @endpush

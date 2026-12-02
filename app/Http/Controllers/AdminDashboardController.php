@@ -22,8 +22,8 @@ class AdminDashboardController extends Controller
 {
     public function index(Request $request): View
     {
-        $period = $request->get('period', 'month'); // day, week, month, year
-        $selectedBranchId = $request->get('branch_id'); // null = Todas las sedes
+        $period = $request->get('period', 'month');
+        $selectedBranchId = $request->get('branch_id');
 
         $startDate = match ($period) {
             'day'   => now()->startOfDay(),
@@ -53,9 +53,17 @@ class AdminDashboardController extends Controller
 
             $occupancyRate = $totalRooms > 0 ? round(($occupied / $totalRooms) * 100, 1) : 0;
 
+            $shortName = match ($branch->code) {
+                'CUS'   => 'Cusco Centro',
+                'PIS'   => 'Písac Valle',
+                'OLL'   => 'Ollantaytambo',
+                default => $branch->name,
+            };
+
             return [
                 'id'           => $branch->id,
                 'name'         => $branch->name,
+                'short_name'   => $shortName,
                 'code'         => $branch->code,
                 'total_rooms'  => $totalRooms,
                 'available'    => $available,
@@ -68,16 +76,28 @@ class AdminDashboardController extends Controller
             ];
         });
 
-        // 2. Tipos de habitación más demandados (Global o filtrado por Sede seleccionada)
-        $topRoomTypes = RoomType::withCount(['reservations' => function ($q) use ($startDate, $selectedBranchId) {
-            $q->where('created_at', '>=', $startDate);
-            if ($selectedBranchId) {
-                $q->where('branch_id', $selectedBranchId);
-            }
-        }])->get()->map(fn ($rt) => [
-            'name'  => $rt->name,
-            'count' => (int) $rt->reservations_count,
-        ]);
+        // 2. Tipos de habitación por sede y global (para cambio instantáneo en JS sin recargar)
+        $allRoomTypes = RoomType::all();
+        $roomTypesByScope = [
+            'global' => [
+                'label'  => 'Todas las Sedes (Consolidado Global)',
+                'labels' => $allRoomTypes->pluck('name')->values(),
+                'counts' => $allRoomTypes->map(fn ($rt) => Reservation::where('room_type_id', $rt->id)
+                    ->where('created_at', '>=', $startDate)
+                    ->count())->values(),
+            ],
+        ];
+
+        foreach ($branches as $b) {
+            $roomTypesByScope['branch_' . $b->id] = [
+                'label'  => $b->name,
+                'labels' => $allRoomTypes->pluck('name')->values(),
+                'counts' => $allRoomTypes->map(fn ($rt) => Reservation::where('room_type_id', $rt->id)
+                    ->where('branch_id', $b->id)
+                    ->where('created_at', '>=', $startDate)
+                    ->count())->values(),
+            ];
+        }
 
         // 3. Flujo por moneda original sin mezclar divisas
         $currencyBreakdown = ReservationPayment::where('created_at', '>=', $startDate)
@@ -101,7 +121,7 @@ class AdminDashboardController extends Controller
             'branches',
             'selectedBranch',
             'branchStats',
-            'topRoomTypes',
+            'roomTypesByScope',
             'currencyBreakdown',
             'insights'
         ));

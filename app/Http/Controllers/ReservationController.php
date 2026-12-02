@@ -29,6 +29,15 @@ use Intervention\Image\Laravel\Facades\Image;
 
 class ReservationController extends Controller
 {
+    private function isReservationStayExpiredOrClosed(Reservation $reservation): bool
+    {
+        if (in_array($reservation->status, ['checked_out', 'cancelled', 'no_show'])) {
+            return true;
+        }
+
+        return $reservation->check_out_at && now()->greaterThan($reservation->check_out_at);
+    }
+
     public function index(Request $request): View
     {
         /** @var User $user */
@@ -85,7 +94,6 @@ class ReservationController extends Controller
             'extras'                     => ['nullable', 'array'],
             'extras.*.id'                => ['required_with:extras', 'exists:extra_services,id'],
             'extras.*.qty'               => ['required_with:extras', 'integer', 'min:0', 'max:20'],
-            // Titular (obligatorio con escaneo DNI)
             'primary.document_type'      => ['required', Rule::in(['DNI', 'PASAPORTE', 'CE', 'RUC'])],
             'primary.document_number'    => ['required', 'string', 'max:30'],
             'primary.full_name'          => ['required', 'string', 'max:150'],
@@ -97,14 +105,12 @@ class ReservationController extends Controller
             'primary.destination_city'   => ['required', 'string', 'max:100'],
             'primary.vehicle_plate'      => ['nullable', 'string', 'max:20'],
             'primary_id_scan'            => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            // Acompañantes (incluye niño si aplica)
             'companions'                 => ['nullable', 'array'],
             'companions.*.role'          => ['required_with:companions', Rule::in(['companion', 'child'])],
             'companions.*.document_type' => ['required_with:companions', Rule::in(['DNI', 'PASAPORTE', 'CE'])],
             'companions.*.document_number' => ['required_with:companions', 'string', 'max:30'],
             'companions.*.full_name'     => ['required_with:companions', 'string', 'max:150'],
             'companions.*.nationality'   => ['required_with:companions', 'string', 'max:80'],
-            // Pagos (máximo 3)
             'payments'                   => ['nullable', 'array', 'max:3'],
             'payments.*.payer_name'      => ['nullable', 'string', 'max:120'],
             'payments.*.payment_method'  => ['required_with:payments', Rule::in(['cash', 'card', 'transfer'])],
@@ -123,7 +129,6 @@ class ReservationController extends Controller
         $checkIn = Carbon::parse($validated['check_in_at']);
         $checkOut = Carbon::parse($validated['check_out_at']);
 
-        // Construir lista de documentos para validar cruce de fechas y Blacklist
         $allDocs = [[
             'document_type'   => $validated['primary']['document_type'],
             'document_number' => $validated['primary']['document_number'],
@@ -145,7 +150,6 @@ class ReservationController extends Controller
                 $checkOut
             );
 
-            // Sanitizar y guardar escaneo del DNI en disco privado (storage/app/private)
             $scanFile = $request->file('primary_id_scan');
             $encoded = Image::read($scanFile->getRealPath())->scaleDown(width: 1200)->toJpeg(82);
             $privateScanPath = 'id_scans/' . now()->format('Y/m') . '/' . Str::uuid() . '.jpg';
@@ -190,7 +194,6 @@ class ReservationController extends Controller
                     'grand_total_pen'   => $roomSubtotal,
                 ]);
 
-                // Vincular titular + acompañantes con ingreso/salida
                 $reservation->guests()->attach($primaryGuest->id, [
                     'role'       => 'primary',
                     'entered_at' => $checkIn,
@@ -216,14 +219,12 @@ class ReservationController extends Controller
                     ]);
                 }
 
-                // Agregar servicios extra seleccionados
                 foreach ($validated['extras'] ?? [] as $ext) {
                     if ((int) ($ext['qty'] ?? 0) > 0) {
                         $reservationService->addExtraService($reservation, (int) $ext['id'], (int) $ext['qty'], 'booking', (int) $user->id);
                     }
                 }
 
-                // Registrar hasta 3 pagos / divisas
                 foreach ($validated['payments'] ?? [] as $pay) {
                     if ((float) ($pay['amount_original'] ?? 0) > 0) {
                         $paymentService->registerPayment($reservation, $pay, (int) $user->id);
@@ -247,6 +248,24 @@ class ReservationController extends Controller
             'extraServices', 'payments.receiver', 'damages', 'roomChangeLogs.fromRoom', 'roomChangeLogs.toRoom'
         ]);
 
+        // Obtener historial detallado de servicios extra con fecha/hora exacta y usuario que lo agregó
+        $extraServicesHistory = DB::table('reservation_extra_services as res_ext')
+            ->join('extra_services as es', 'es.id', '=', 'res_ext.extra_service_id')
+            ->leftJoin('users as u', 'u.id', '=', 'res_ext.added_by')
+            ->where('res_ext.reservation_id', $reservation->id)
+            ->select(
+                'res_ext.id',
+                'es.name as service_name',
+                'res_ext.quantity',
+                'res_ext.unit_price_pen',
+                'res_ext.subtotal_pen',
+                'res_ext.added_stage',
+                'res_ext.created_at',
+                'u.name as added_by_name'
+            )
+            ->orderByDesc('res_ext.created_at')
+            ->get();
+
         $availableRooms = Room::where('branch_id', $reservation->branch_id)
             ->where('status', 'available')
             ->with('roomType')
@@ -259,19 +278,27 @@ class ReservationController extends Controller
         $usdRate = ExchangeRate::where('currency', 'USD')->orderByDesc('effective_date')->first();
         $eurRate = ExchangeRate::where('currency', 'EUR')->orderByDesc('effective_date')->first();
 
+        $isStayClosedOrExpired = $this->isReservationStayExpiredOrClosed($reservation);
+
         return view('reservations.show', compact(
             'reservation',
+            'extraServicesHistory',
             'availableRooms',
             'extraServices',
             'damageCatalog',
             'cancellationPreview',
             'usdRate',
-            'eurRate'
+            'eurRate',
+            'isStayClosedOrExpired'
         ));
     }
 
     public function addExtra(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
+        if ($this->isReservationStayExpiredOrClosed($reservation)) {
+            return back()->withErrors(['error' => 'No se pueden agregar servicios extra a una reserva ya finalizada o cuya fecha de Check-out ya venció.']);
+        }
+
         $validated = $request->validate([
             'extra_service_id' => ['required', 'exists:extra_services,id'],
             'quantity'         => ['required', 'integer', 'min:1', 'max:20'],
@@ -286,7 +313,7 @@ class ReservationController extends Controller
             (int) Auth::id()
         );
 
-        return back()->with('success', 'Servicio extra añadido y cuenta recalculada.');
+        return back()->with('success', 'Servicio extra añadido con fecha y hora registrada en la cuenta.');
     }
 
     public function addPayment(Request $request, Reservation $reservation, PaymentCurrencyService $service): RedirectResponse
@@ -345,6 +372,10 @@ class ReservationController extends Controller
 
     public function storeDamage(Request $request, Reservation $reservation, IncidentAndPoliceService $service): RedirectResponse
     {
+        if ($this->isReservationStayExpiredOrClosed($reservation)) {
+            return back()->withErrors(['error' => 'No es posible registrar destrozos cuando el huésped ya realizó Check-out o la fecha de salida ya venció.']);
+        }
+
         $validated = $request->validate([
             'damage_catalog_id'  => ['nullable', 'exists:damage_catalogs,id'],
             'description'        => ['required', 'string', 'max:200'],

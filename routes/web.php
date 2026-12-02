@@ -64,4 +64,5 @@ Route::middleware(['auth', 'role:admin|housekeeping'])->prefix('housekeeping')->
     Route::get('/', [HousekeepingAndPublicController::class, 'housekeepingIndex'])->name('index');
     Route::patch('/habitaciones/{room}/limpia', [HousekeepingAndPublicController::class, 'markRoomClean'])->name('rooms.clean');
     Route::post('/reportes', [HousekeepingAndPublicController::class, 'storeHousekeepingReport'])->name('reports.store');
+    Route::patch('/reportes/{report}/resolver', [HousekeepingAndPublicController::class, 'resolveHousekeepingReport'])->name('reports.resolve');
 });

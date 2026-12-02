@@ -1,69 +1,119 @@
 @extends('layouts.app')
 
-@section('title', 'Housekeeping PWA — LuxStay PMS')
+@section('title', 'Housekeeping & Lost/Found — LuxStay PMS')
 
 @section('content')
-<div class="max-w-4xl mx-auto space-y-6">
+<div class="max-w-6xl mx-auto space-y-6" x-data="{ filterType: 'all', reportType: 'lost_and_found' }">
     <!-- Cabecera PWA -->
-    <div class="bg-slate-900 text-white p-5 rounded-2xl shadow-md flex flex-wrap justify-between items-center gap-3">
+    <div class="bg-slate-900 text-white p-5 rounded-2xl shadow-md flex flex-wrap justify-between items-center gap-4">
         <div>
-            <span class="badge badge-accent badge-sm font-bold">MODO MÓVIL / PWA</span>
-            <h1 class="text-xl font-bold mt-1">Control de Limpieza, Incidencias y Objetos Olvidados</h1>
+            <span class="badge badge-accent badge-sm font-bold">OPERACIONES & CUSTODIA</span>
+            <h1 class="text-xl font-bold mt-1">Housekeeping, Averías y Objetos Olvidados (Lost & Found)</h1>
             <p class="text-xs text-slate-300">Sede operativa: {{ auth()->user()->branch?->name ?? 'Todas las sedes' }}</p>
         </div>
-        <div class="text-right text-xs">
-            <div class="text-amber-400 font-bold text-lg">{{ $rooms->where('status', 'dirty')->count() }}</div>
-            <div class="text-slate-300">Habitaciones Sucias</div>
+        <div class="flex gap-3">
+            <div class="bg-amber-500/20 border border-amber-400/30 px-4 py-2 rounded-xl text-center">
+                <div class="text-amber-400 font-extrabold text-xl">{{ $rooms->where('status', 'dirty')->count() }}</div>
+                <div class="text-[11px] text-slate-300">Sucias</div>
+            </div>
+            <div class="bg-rose-500/20 border border-rose-400/30 px-4 py-2 rounded-xl text-center">
+                <div class="text-rose-400 font-extrabold text-xl">{{ $rooms->where('status', 'blocked')->count() }}</div>
+                <div class="text-[11px] text-slate-300">Bloqueadas (Rojo)</div>
+            </div>
+            <div class="bg-blue-500/20 border border-blue-400/30 px-4 py-2 rounded-xl text-center">
+                <div class="text-blue-400 font-extrabold text-xl">{{ $reports->where('type', 'lost_and_found')->where('status', 'open')->count() }}</div>
+                <div class="text-[11px] text-slate-300">Objetos en Custodia</div>
+            </div>
         </div>
     </div>
 
-    <!-- Habitaciones Pendientes de Limpieza -->
-    <div class="card bg-white shadow-sm border border-slate-200">
-        <div class="card-body p-4 sm:p-6">
-            <h2 class="card-title text-base flex items-center gap-2">
-                <i data-lucide="sparkles" class="w-5 h-5 text-amber-500"></i>
-                Cola de Habitaciones Sucias por Higienizar
-            </h2>
+    <!-- Habitaciones Pendientes de Limpieza o Bloqueadas por Avería -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Cola de Habitaciones Sucias -->
+        <div class="card bg-white shadow-sm border border-slate-200">
+            <div class="card-body p-5">
+                <h2 class="card-title text-base flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-amber-500"></i>
+                    Cola de Habitaciones Sucias por Higienizar
+                </h2>
 
-            @php $dirtyRooms = $rooms->where('status', 'dirty'); @endphp
-            @if($dirtyRooms->isEmpty())
-                <div class="alert alert-success text-xs mt-2">
-                    <i data-lucide="check-circle" class="w-4 h-4"></i>
-                    <span>¡Excelente! No hay habitaciones sucias pendientes en este momento.</span>
-                </div>
-            @else
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mt-3" x-auto-animate>
-                    @foreach($dirtyRooms as $room)
-                        <div class="p-4 rounded-xl border-2 border-amber-300 bg-amber-50 flex flex-col justify-between gap-3">
-                            <div>
-                                <div class="flex justify-between items-center">
-                                    <span class="font-extrabold text-lg text-slate-900">Hab. #{{ $room->room_number }}</span>
-                                    <span class="badge badge-warning badge-xs font-bold">{{ $room->branch->code }}</span>
+                @php $dirtyRooms = $rooms->where('status', 'dirty'); @endphp
+                @if($dirtyRooms->isEmpty())
+                    <div class="alert alert-success text-xs mt-2">
+                        <i data-lucide="check-circle" class="w-4 h-4"></i>
+                        <span>No hay habitaciones sucias pendientes.</span>
+                    </div>
+                @else
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                        @foreach($dirtyRooms as $room)
+                            <div class="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/70 flex flex-col justify-between gap-2.5">
+                                <div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="font-extrabold text-base text-slate-900">Hab. #{{ $room->room_number }}</span>
+                                        <span class="badge badge-warning badge-xs font-bold">{{ $room->branch->code }}</span>
+                                    </div>
+                                    <div class="text-xs text-slate-600">{{ $room->roomType->name }} · Piso {{ $room->floor }}</div>
                                 </div>
-                                <div class="text-xs text-slate-600">{{ $room->roomType->name }} · Piso {{ $room->floor }}</div>
+                                <form method="POST" action="{{ route('housekeeping.rooms.clean', $room) }}">
+                                    @csrf @method('PATCH')
+                                    <button type="submit" class="btn btn-success btn-xs w-full text-white">
+                                        ✓ Marcar Lista y Libre
+                                    </button>
+                                </form>
                             </div>
-                            <form method="POST" action="{{ route('housekeeping.rooms.clean', $room) }}">
-                                @csrf @method('PATCH')
-                                <button type="submit" class="btn btn-success btn-sm w-full text-white">
-                                    <i data-lucide="check" class="w-4 h-4"></i> Marcar Lista y Libre
-                                </button>
-                            </form>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+        </div>
+
+        <!-- Habitaciones Bloqueadas en Rojo por Avería / Desperfecto -->
+        <div class="card bg-white shadow-sm border border-rose-200">
+            <div class="card-body p-5">
+                <h2 class="card-title text-base text-rose-800 flex items-center gap-2">
+                    <i data-lucide="octagon-alert" class="w-5 h-5 text-rose-600"></i>
+                    Habitaciones Bloqueadas en Rojo (No Usar hasta Reparar)
+                </h2>
+
+                @php $blockedRooms = $rooms->where('status', 'blocked'); @endphp
+                @if($blockedRooms->isEmpty())
+                    <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500 mt-2 text-center">
+                        Todas las habitaciones están operativas sin bloqueos por avería.
+                    </div>
+                @else
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                        @foreach($blockedRooms as $room)
+                            <div class="p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 flex flex-col justify-between gap-2.5">
+                                <div>
+                                    <div class="flex justify-between items-center">
+                                        <span class="font-extrabold text-base text-rose-950">Hab. #{{ $room->room_number }}</span>
+                                        <span class="badge badge-error text-white badge-xs font-bold">{{ $room->branch->code }} · ROJO</span>
+                                    </div>
+                                    <div class="text-xs text-rose-800">{{ $room->roomType->name }} · Piso {{ $room->floor }}</div>
+                                </div>
+                                <form method="POST" action="{{ route('housekeeping.rooms.clean', $room) }}">
+                                    @csrf @method('PATCH')
+                                    <button type="submit" class="btn btn-neutral btn-xs w-full">
+                                        ✓ Reparación Lista (Habilitar Habitación)
+                                    </button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
         </div>
     </div>
 
-    <!-- Formulario Rápido de Incidencia / Avería / Objetos Olvidados (Lost & Found) -->
+    <!-- Formulario Rápido de Incidencia / Avería / Objetos Olvidados -->
     <div class="card bg-white shadow-sm border border-slate-200">
-        <div class="card-body p-4 sm:p-6">
+        <div class="card-body p-5">
             <h2 class="card-title text-base flex items-center gap-2">
                 <i data-lucide="clipboard-plus" class="w-5 h-5 text-blue-600"></i>
-                Reportar Avería, Insumos u Objeto Olvidado (Lost & Found)
+                Registrar Reporte de Housekeeping, Avería u Objeto Olvidado
             </h2>
 
-            <form method="POST" action="{{ route('housekeeping.reports.store') }}" class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
+            <form method="POST" action="{{ route('housekeeping.reports.store') }}" class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-2">
                 @csrf
                 <div class="form-control">
                     <label class="label"><span class="label-text text-xs font-semibold">Habitación</span></label>
@@ -75,63 +125,114 @@
                 </div>
 
                 <div class="form-control">
-                    <label class="label"><span class="label-text text-xs font-semibold">Tipo de Reporte</span></label>
-                    <select name="type" required class="select select-bordered select-sm w-full">
+                    <label class="label"><span class="label-text text-xs font-semibold">Categoría</span></label>
+                    <select name="type" x-model="reportType" required class="select select-bordered select-sm w-full">
                         <option value="lost_and_found">Objeto Olvidado (Lost & Found)</option>
-                        <option value="maintenance_issue">Avería / Desperfecto Técnico</option>
-                        <option value="supply_request">Solicitud de Ropa Blanca / Insumos</option>
+                        <option value="maintenance_issue">Avería / Bloqueo (Marca habitación en ROJO)</option>
+                        <option value="supply_request">Solicitud de Insumos / Ropa Blanca</option>
                     </select>
                 </div>
 
-                <div class="form-control md:col-span-3">
-                    <label class="label"><span class="label-text text-xs font-semibold">Detalle del Reporte</span></label>
-                    <input type="text" name="description" required placeholder="Ej. Cargador blanco Apple encontrado en mesa de noche / Fuga en ducha..." class="input input-bordered input-sm w-full">
+                <div class="form-control" x-show="reportType === 'maintenance_issue'" x-cloak>
+                    <label class="label"><span class="label-text text-xs font-semibold">Responsabilidad del Bloqueo</span></label>
+                    <select name="responsibility" class="select select-bordered select-sm w-full">
+                        <option value="hotel">Culpa del Hotel (Pieza vieja / Desperfecto)</option>
+                        <option value="client">Culpa del Cliente (Mal uso / Mal olor / Daño)</option>
+                    </select>
                 </div>
 
-                <div class="md:col-span-3 flex justify-end">
-                    <button type="submit" class="btn btn-neutral btn-sm">Enviar Alerta a Recepción</button>
+                <div class="form-control" :class="reportType === 'maintenance_issue' ? 'md:col-span-1' : 'md:col-span-2'">
+                    <label class="label"><span class="label-text text-xs font-semibold">Detalle del hallazgo o falla</span></label>
+                    <input type="text" name="description" required placeholder="Ej. Cargador MacBook / Fuga ducha..." class="input input-bordered input-sm w-full">
+                </div>
+
+                <div class="md:col-span-4 flex justify-end">
+                    <button type="submit" class="btn btn-primary btn-sm">Guardar y Notificar a Recepción</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- Historial Reciente de Reportes -->
+    <!-- Bitácora Visual con Filtros, Ficha de Contacto del Huésped y Botón de Devolución -->
     <div class="card bg-white shadow-sm border border-slate-200">
-        <div class="card-body p-4 sm:p-6">
-            <h2 class="card-title text-base mb-2">Bitácora Reciente de Housekeeping</h2>
-            <div class="overflow-x-auto">
-                <table class="table table-xs">
-                    <thead>
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Habitación</th>
-                            <th>Tipo</th>
-                            <th>Descripción</th>
-                            <th>Estado</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($reports as $rep)
-                        <tr>
-                            <td>{{ $rep->created_at->format('d/m H:i') }}</td>
-                            <td class="font-bold">{{ $rep->branch->code }} #{{ $rep->room->room_number }}</td>
-                            <td>
-                                @php
-                                    $typeNames = [
-                                        'cleaning_done' => 'Limpieza OK',
-                                        'maintenance_issue' => 'Avería',
-                                        'supply_request' => 'Insumos',
-                                        'lost_and_found' => 'Objeto Olvidado',
-                                    ];
-                                @endphp
-                                <span class="badge badge-xs badge-outline">{{ $typeNames[$rep->type] ?? $rep->type }}</span>
-                            </td>
-                            <td>{{ $rep->description }}</td>
-                            <td><span class="badge badge-xs {{ $rep->status === 'resolved' ? 'badge-success' : 'badge-warning' }}">{{ strtoupper($rep->status) }}</span></td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+        <div class="card-body p-5 space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                    <h2 class="card-title text-base">Bitácora de Incidencias & Custodia Lost & Found</h2>
+                    <p class="text-xs text-slate-500">Cada tarjeta muestra al huésped vinculado a la habitación para contactarlo y registrar la devolución.</p>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" @click="filterType = 'all'" class="btn btn-xs" :class="filterType === 'all' ? 'btn-neutral' : 'btn-ghost'">Todos</button>
+                    <button type="button" @click="filterType = 'lost_and_found'" class="btn btn-xs" :class="filterType === 'lost_and_found' ? 'btn-info text-white' : 'btn-ghost'">Objetos Olvidados</button>
+                    <button type="button" @click="filterType = 'maintenance_issue'" class="btn btn-xs" :class="filterType === 'maintenance_issue' ? 'btn-error text-white' : 'btn-ghost'">Averías</button>
+                    <button type="button" @click="filterType = 'supply_request'" class="btn btn-xs" :class="filterType === 'supply_request' ? 'btn-warning' : 'btn-ghost'">Insumos</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @foreach($reports as $rep)
+                    @php
+                        $typeConfig = [
+                            'cleaning_done'     => ['label' => 'Limpieza OK', 'badge' => 'badge-success text-white', 'border' => 'border-slate-200'],
+                            'maintenance_issue' => ['label' => 'Avería / Bloqueo', 'badge' => 'badge-error text-white', 'border' => 'border-rose-300 bg-rose-50/30'],
+                            'supply_request'    => ['label' => 'Insumos', 'badge' => 'badge-warning', 'border' => 'border-amber-200'],
+                            'lost_and_found'    => ['label' => 'Objeto Olvidado', 'badge' => 'badge-info text-white', 'border' => 'border-blue-300 bg-blue-50/30'],
+                        ];
+                        $cfg = $typeConfig[$rep->type] ?? ['label' => $rep->type, 'badge' => 'badge-ghost', 'border' => 'border-slate-200'];
+                        $res = $rep->associated_reservation;
+                        $guest = $res?->primaryGuest;
+                    @endphp
+
+                    <div x-show="filterType === 'all' || filterType === '{{ $rep->type }}'"
+                         class="p-4 rounded-xl border {{ $cfg['border'] }} flex flex-col justify-between gap-3 transition hover:shadow-md">
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-extrabold text-sm text-slate-900">{{ $rep->branch->code }} #{{ $rep->room->room_number }}</span>
+                                    <span class="badge badge-xs whitespace-nowrap font-semibold {{ $cfg['badge'] }}">{{ $cfg['label'] }}</span>
+                                </div>
+                                <span class="text-[11px] text-slate-400">{{ $rep->created_at->format('d/m/Y H:i') }}</span>
+                            </div>
+
+                            <p class="text-xs text-slate-700 leading-relaxed">{{ $rep->description }}</p>
+
+                            @if($guest)
+                                <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] space-y-0.5">
+                                    <div class="font-bold text-slate-800 flex items-center justify-between">
+                                        <span>Dueño / Huésped: {{ $guest->full_name }}</span>
+                                        <span class="badge badge-ghost badge-xs">{{ $res->code }}</span>
+                                    </div>
+                                    <div class="text-slate-500">
+                                        Doc: <strong>{{ $guest->document_type }} {{ $guest->document_number }}</strong> ·
+                                        Tel: <strong>{{ $guest->phone ?? 'Sin teléfono' }}</strong>
+                                    </div>
+                                    <div class="text-slate-500 truncate">
+                                        Email: <strong>{{ $guest->email ?? 'Sin correo' }}</strong> ·
+                                        Estadía: {{ $res->check_in_at->format('d/m') }} al {{ $res->check_out_at->format('d/m') }}
+                                    </div>
+                                </div>
+                            @else
+                                <div class="text-[11px] text-slate-400 italic">Sin reserva previa asociada a esta habitación.</div>
+                            @endif
+                        </div>
+
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                            <span class="badge badge-xs {{ $rep->status === 'open' ? 'badge-warning' : 'badge-success text-white' }}">
+                                {{ $rep->status === 'open' ? 'PENDIENTE' : ($rep->status === 'returned_to_guest' ? 'DEVUELTO AL DUEÑO' : 'RESUELTO') }}
+                            </span>
+
+                            @if($rep->status === 'open')
+                                <form method="POST" action="{{ route('housekeeping.reports.resolve', $rep) }}">
+                                    @csrf @method('PATCH')
+                                    <button type="submit" class="btn btn-xs btn-neutral">
+                                        {{ $rep->type === 'lost_and_found' ? '✓ Marcar Devuelto al Dueño' : '✓ Marcar Resuelto' }}
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
             </div>
         </div>
     </div>
