@@ -7,6 +7,7 @@ use App\Domain\Incidents\Models\HousekeepingReport;
 use App\Domain\Incidents\Models\RoomDamage;
 use App\Domain\Incidents\Services\IncidentAndPoliceService;
 use App\Domain\Reservations\Models\Reservation;
+use App\Events\HotelOperationsUpdated;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -56,6 +57,7 @@ class ReceptionDashboardController extends Controller
 
         try {
             $service->changeRoomWithLog($reservation, (int) $validated['new_room_id'], $validated['reason'], Auth::id());
+            event(new HotelOperationsUpdated('rooms', "Cambio de habitación registrado en {$reservation->code}.", $reservation->branch_id));
             return back()->with('success', 'Cambio de habitación registrado en bitácora. La habitación anterior pasó a Bloqueada.');
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()]);

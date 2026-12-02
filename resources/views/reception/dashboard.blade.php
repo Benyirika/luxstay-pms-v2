@@ -3,18 +3,18 @@
 @section('title', 'Matriz de Habitaciones — LuxStay PMS')
 
 @section('content')
-<div class="space-y-6" x-data="{ selectedRoomModal: null }">
+<div class="space-y-4 sm:space-y-6" x-data="{ selectedRoomModal: null }">
     <!-- Leyenda y Acceso Rápido -->
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-        <div class="flex flex-wrap items-center gap-3 text-xs font-semibold">
+    <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 sm:gap-4 bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs font-semibold">
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500"></span> Libre</span>
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600"></span> Ocupada</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Sucia (Housekeeping)</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-500"></span> Mantenimiento</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600"></span> Bloqueada (No usar)</span>
-            <span class="text-slate-400 font-normal hidden sm:inline">· Haz clic en Ocupadas, Sucias o Bloqueadas para ver detalles</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Sucia</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-500"></span> Mant.</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600"></span> Bloqueada</span>
+            <span class="text-slate-400 font-normal hidden md:inline">· Haz clic en Ocupadas, Sucias o Bloqueadas para ver detalles</span>
         </div>
-        <a href="{{ route('reservations.create') }}" class="btn btn-primary btn-sm">
+        <a href="{{ route('reservations.create') }}" class="btn btn-primary btn-sm w-full sm:w-auto">
             <i data-lucide="plus-circle" class="w-4 h-4"></i> Nueva Reserva (Asistente 6 Pasos)
         </a>
     </div>
@@ -26,24 +26,24 @@
             $maintCount = $openReports->where('type', 'maintenance_issue')->count();
             $supplyCount = $openReports->where('type', 'supply_request')->count();
         @endphp
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-300 text-amber-950 px-4 py-3 rounded-2xl shadow-sm">
-            <div class="flex items-center gap-3 text-xs">
-                <div class="p-2 rounded-xl bg-amber-400/30 text-amber-800">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-amber-50 border border-amber-300 text-amber-950 p-3.5 sm:px-4 sm:py-3 rounded-2xl shadow-sm">
+            <div class="flex items-start sm:items-center gap-3 text-xs">
+                <div class="p-2 rounded-xl bg-amber-400/30 text-amber-800 shrink-0">
                     <i data-lucide="bell-ring" class="w-5 h-5"></i>
                 </div>
                 <div>
                     <div class="font-bold text-sm">
                         {{ $openReports->count() }} {{ $openReports->count() === 1 ? 'alerta operativa pendiente' : 'alertas operativas pendientes' }} en Housekeeping
                     </div>
-                    <div class="text-slate-600 mt-0.5 flex flex-wrap gap-2">
+                    <div class="text-slate-600 mt-1 flex flex-wrap gap-1.5">
                         @if($lostCount > 0)<span class="badge badge-xs badge-info text-white font-semibold">{{ $lostCount }} Objetos Olvidados</span>@endif
                         @if($maintCount > 0)<span class="badge badge-xs badge-error text-white font-semibold">{{ $maintCount }} Averías / Bloqueos</span>@endif
                         @if($supplyCount > 0)<span class="badge badge-xs badge-warning font-semibold">{{ $supplyCount }} Insumos</span>@endif
                     </div>
                 </div>
             </div>
-            <a href="{{ route('housekeeping.index') }}" class="btn btn-xs sm:btn-sm btn-neutral">
-                Ver detalle en Housekeeping & Lost/Found →
+            <a href="{{ route('housekeeping.index') }}" class="btn btn-xs sm:btn-sm btn-neutral w-full sm:w-auto">
+                Ver detalle en Housekeeping →
             </a>
         </div>
     @endif
@@ -51,16 +51,16 @@
     <!-- Matriz Agrupada por Sede -->
     @foreach($branches as $branch)
     <div class="card bg-white shadow-sm border border-slate-200">
-        <div class="card-body p-5">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+        <div class="card-body p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
                 <div>
-                    <h2 class="text-lg font-bold text-slate-900">{{ $branch->name }}</h2>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">{{ $branch->name }}</h2>
                     <p class="text-xs text-slate-500">{{ $branch->address }}</p>
                 </div>
-                <span class="badge badge-neutral">{{ $branch->rooms->count() }} Habitaciones</span>
+                <span class="badge badge-neutral badge-sm">{{ $branch->rooms->count() }} Habitaciones</span>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-2.5 sm:gap-3">
                 @foreach($branch->rooms as $room)
                     @php
                         $statusColors = [
@@ -78,7 +78,6 @@
                             'blocked'     => 'Bloqueada',
                         ];
 
-                        // Buscar reserva activa si está ocupada, o la última reserva que la ocupó si está sucia/bloqueada
                         $targetRes = $room->status === 'occupied'
                             ? $recentReservations->where('room_id', $room->id)->firstWhere('status', 'checked_in')
                             : $recentReservations->where('room_id', $room->id)->whereIn('status', ['checked_in', 'checked_out'])->first();
@@ -97,9 +96,8 @@
                                     : 'Estadía finalizada (' . $targetRes->check_in_at->format('d/m/Y') . ' al ' . $targetRes->check_out_at->format('d/m/Y') . ')')
                                 : 'Sin reserva previa vinculada';
 
-                            // Determinar motivo y responsabilidad si está bloqueada o en mantenimiento
                             $blockReason = null;
-                            $faultAttribution = null; // 'hotel' o 'client'
+                            $faultAttribution = null;
                             $faultLabel = null;
 
                             if (in_array($room->status, ['blocked', 'maintenance'])) {
@@ -159,10 +157,10 @@
                     @endphp
                     <div
                         @if($modalPayload) @click="selectedRoomModal = @js($modalPayload)" @endif
-                        class="p-3 rounded-xl border-2 {{ $statusColors[$room->status] ?? '' }} flex flex-col justify-between transition hover:shadow-md">
-                        <div class="flex justify-between items-center">
-                            <span class="font-extrabold text-base">#{{ $room->room_number }}</span>
-                            <span class="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded {{ $room->status === 'blocked' ? 'bg-rose-600 text-white' : 'bg-white/80' }}">
+                        class="p-2.5 sm:p-3 rounded-xl border-2 {{ $statusColors[$room->status] ?? '' }} flex flex-col justify-between transition hover:shadow-md">
+                        <div class="flex justify-between items-center gap-1">
+                            <span class="font-extrabold text-sm sm:text-base">#{{ $room->room_number }}</span>
+                            <span class="text-[9px] sm:text-[10px] uppercase font-bold px-1.5 py-0.5 rounded {{ $room->status === 'blocked' ? 'bg-rose-600 text-white' : 'bg-white/80' }}">
                                 {{ $statusLabels[$room->status] ?? $room->status }}
                             </span>
                         </div>
@@ -185,12 +183,12 @@
     </div>
     @endforeach
 
-    <!-- Modal Detallado Universal (Ocupada, Sucia o Bloqueada) -->
-    <div x-show="selectedRoomModal" x-cloak class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto" @click.away="selectedRoomModal = null">
-            <div class="flex justify-between items-start border-b border-slate-100 pb-3">
+    <!-- Modal Detallado Universal Responsivo -->
+    <div x-show="selectedRoomModal" x-cloak class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto" @click.away="selectedRoomModal = null">
+            <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-3">
                 <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <span class="badge font-bold text-white"
                               :class="{
                                   'badge-primary': selectedRoomModal?.room_status === 'occupied',
@@ -201,17 +199,17 @@
                               x-text="'Hab. #' + selectedRoomModal?.room_number + ' · ' + selectedRoomModal?.room_status_label"></span>
                         <span class="badge badge-neutral badge-sm" x-text="selectedRoomModal?.res_code"></span>
                     </div>
-                    <h3 class="text-lg font-extrabold text-slate-900 mt-1" x-text="selectedRoomModal?.guest_name"></h3>
+                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1" x-text="selectedRoomModal?.guest_name"></h3>
                     <p class="text-xs text-slate-500" x-text="selectedRoomModal?.branch_name + ' · ' + selectedRoomModal?.room_type"></p>
                 </div>
-                <button type="button" @click="selectedRoomModal = null" class="btn btn-xs btn-circle btn-ghost">✕</button>
+                <button type="button" @click="selectedRoomModal = null" class="btn btn-xs btn-circle btn-ghost shrink-0">✕</button>
             </div>
 
-            <!-- Alerta de Bloqueo y Responsabilidad (Solo cuando está Bloqueada o en Mantenimiento) -->
+            <!-- Alerta de Bloqueo y Responsabilidad -->
             <template x-if="selectedRoomModal?.block_reason">
                 <div class="p-3.5 rounded-xl border-2 space-y-1.5"
                      :class="selectedRoomModal?.fault_attribution === 'client' ? 'bg-rose-50 border-rose-400 text-rose-950' : 'bg-amber-50 border-amber-400 text-amber-950'">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-1">
                         <span class="text-[10px] font-extrabold uppercase tracking-wider">Motivo del Bloqueo de Habitación</span>
                         <span class="badge badge-xs font-bold text-white"
                               :class="selectedRoomModal?.fault_attribution === 'client' ? 'badge-error' : 'badge-warning text-slate-900'"
@@ -222,14 +220,14 @@
                 </div>
             </template>
 
-            <!-- Fechas de Estadía (Desde qué día hasta qué día) -->
-            <div class="p-3 rounded-xl border flex items-center justify-between"
+            <!-- Fechas de Estadía -->
+            <div class="p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                  :class="selectedRoomModal?.is_overdue && selectedRoomModal?.room_status === 'occupied' ? 'bg-rose-50 border-rose-300 text-rose-900' : 'bg-blue-50 border-blue-200 text-blue-950'">
                 <div class="text-xs">
                     <div class="font-bold uppercase tracking-wide text-[10px] opacity-75">Periodo de Estadía</div>
                     <div class="font-extrabold text-sm mt-0.5" x-text="selectedRoomModal?.remaining"></div>
                 </div>
-                <div class="text-right text-[11px]">
+                <div class="sm:text-right text-[11px]">
                     <div><strong>Desde:</strong> <span x-text="selectedRoomModal?.check_in"></span></div>
                     <div><strong>Hasta:</strong> <span x-text="selectedRoomModal?.check_out"></span></div>
                 </div>
@@ -237,19 +235,19 @@
 
             <!-- Datos del Huésped -->
             <template x-if="selectedRoomModal?.has_reservation">
-                <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
                     <div><span class="text-slate-500 block text-[10px]">Documento</span><strong x-text="selectedRoomModal?.guest_doc"></strong></div>
                     <div><span class="text-slate-500 block text-[10px]">Nacionalidad</span><strong x-text="selectedRoomModal?.nationality"></strong></div>
                     <div><span class="text-slate-500 block text-[10px]">Teléfono / WhatsApp</span><strong x-text="selectedRoomModal?.guest_phone"></strong></div>
                     <div><span class="text-slate-500 block text-[10px]">Correo</span><strong class="truncate block" x-text="selectedRoomModal?.guest_email"></strong></div>
-                    <div class="col-span-2 pt-1 border-t border-slate-200 flex justify-between">
+                    <div class="sm:col-span-2 pt-1 border-t border-slate-200 flex flex-wrap justify-between gap-1">
                         <span>Ocupación: <strong x-text="selectedRoomModal?.adults + ' adulto(s), ' + selectedRoomModal?.children + ' niño(s)'"></strong></span>
                         <span>Saldo pendiente: <strong class="text-amber-700" x-text="'S/ ' + selectedRoomModal?.balance"></strong></span>
                     </div>
                 </div>
             </template>
 
-            <!-- Servicios extra consumidos durante esa estadía -->
+            <!-- Servicios extra -->
             <div class="space-y-1.5">
                 <div class="text-xs font-bold text-slate-700">Servicios Extra Solicitados en esa Estadía:</div>
                 <template x-if="!selectedRoomModal?.extras || selectedRoomModal?.extras?.length === 0">
@@ -268,9 +266,9 @@
                 </div>
             </div>
 
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button type="button" @click="selectedRoomModal = null" class="btn btn-sm btn-ghost">Cerrar</button>
-                <a :href="selectedRoomModal?.res_url" class="btn btn-sm btn-primary"
+            <div class="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" @click="selectedRoomModal = null" class="btn btn-sm btn-ghost w-full sm:w-auto">Cerrar</button>
+                <a :href="selectedRoomModal?.res_url" class="btn btn-sm btn-primary w-full sm:w-auto"
                    x-text="selectedRoomModal?.has_reservation ? 'Ver Reserva Completa →' : 'Ir a Housekeeping & Mantenimiento →'"></a>
             </div>
         </div>

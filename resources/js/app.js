@@ -14,6 +14,8 @@ import Cleave from 'cleave.js';
 import 'flatpickr/dist/flatpickr.min.css';
 import 'filepond/dist/filepond.min.css';
 import 'filepond-plugin-image-preview/dist/filepond-plugin-image-preview.css';
+import Echo from 'laravel-echo';
+import Pusher from 'pusher-js';
 
 FilePond.registerPlugin(FilePondPluginImagePreview, FilePondPluginFileValidateType);
 
@@ -23,6 +25,16 @@ window.Swal = Swal;
 window.SignaturePad = SignaturePad;
 window.FilePond = FilePond;
 window.Cleave = Cleave;
+window.Pusher = Pusher;
+window.Echo = new Echo({
+    broadcaster: 'reverb',
+    key: import.meta.env.VITE_REVERB_APP_KEY,
+    wsHost: import.meta.env.VITE_REVERB_HOST || window.location.hostname,
+    wsPort: import.meta.env.VITE_REVERB_PORT ?? 8080,
+    wssPort: import.meta.env.VITE_REVERB_PORT ?? 8080,
+    forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'http') === 'https',
+    enabledTransports: ['ws', 'wss'],
+});
 
 Alpine.directive('auto-animate', (el) => {
     autoAnimate(el);

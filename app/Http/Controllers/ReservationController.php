@@ -15,6 +15,7 @@ use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\CancellationPenaltyService;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Events\HotelOperationsUpdated;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -245,6 +246,8 @@ class ReservationController extends Controller
                 return $reservation;
             });
 
+            event(new HotelOperationsUpdated('reservations', "Nueva reserva {$reservation->code} registrada en recepción.", $reservation->branch_id));
+
             return redirect()->route('reservations.show', $reservation)
                 ->with('success', "Reserva {$reservation->code} confirmada exitosamente.");
         } catch (\Throwable $e) {
@@ -374,6 +377,7 @@ class ReservationController extends Controller
 
         try {
             $service->checkIn($reservation, (int) $validated['room_id']);
+            event(new HotelOperationsUpdated('reservations', "Check-in realizado en reserva {$reservation->code}.", $reservation->branch_id));
             return back()->with('success', 'Check-in realizado. Habitación asignada y marcada como Ocupada.');
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
@@ -398,6 +402,8 @@ class ReservationController extends Controller
 
         $roomLabel = $reservation->room ? "Habitación #{$reservation->room->room_number} asignada" : 'Habitación reservada';
 
+        event(new HotelOperationsUpdated('reservations', "Pre-reserva {$reservation->code} confirmada.", $reservation->branch_id));
+
         return back()->with('success', "Pre-reserva {$reservation->code} CONFIRMADA ({$roomLabel}). El cliente ya puede visualizar la confirmación y el resumen de su estadía en su portal.");
     }
 
@@ -405,6 +411,7 @@ class ReservationController extends Controller
     {
         try {
             $service->checkOut($reservation);
+            event(new HotelOperationsUpdated('reservations', "Check-out completado en {$reservation->code}. Habitación enviada a limpieza.", $reservation->branch_id));
             return back()->with('success', 'Check-out completado. Habitación enviada a cola de Housekeeping (Sucia).');
         } catch (\Throwable $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
@@ -419,6 +426,8 @@ class ReservationController extends Controller
         ]);
 
         $service->executeCancellation($reservation, $validated['cancellation_reason'], $request->boolean('is_no_show'));
+
+        event(new HotelOperationsUpdated('reservations', "Reserva {$reservation->code} cancelada.", $reservation->branch_id));
 
         return back()->with('success', 'Reserva cancelada aplicando la política escalonada y habitación liberada.');
     }
@@ -437,6 +446,8 @@ class ReservationController extends Controller
         ]);
 
         $service->reportDamage($reservation, $validated, (int) Auth::id());
+
+        event(new HotelOperationsUpdated('reservations', "Destrozo reportado en reserva {$reservation->code}.", $reservation->branch_id));
 
         return back()->with('success', 'Destrozo registrado. El Check-out queda bloqueado hasta el pago o firma de Acta de Cargo.');
     }

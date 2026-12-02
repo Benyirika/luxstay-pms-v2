@@ -11,7 +11,7 @@
                     <i data-lucide="shield-check" class="w-8 h-8"></i>
                 </div>
                 <h1 class="text-2xl font-bold text-slate-900">LuxStay PMS</h1>
-                <p class="text-sm text-slate-500">Acceso Operativo Multisucursal (Cusco · Písac · Arequipa)</p>
+                <p class="text-sm text-slate-500">Acceso Operativo Multisucursal (Cusco · Písac · Arequipa · Ollantaytambo)</p>
             </div>
 
             <form method="POST" action="{{ route('login.submit') }}" class="space-y-4">
@@ -39,15 +39,6 @@
                     <i data-lucide="log-in" class="w-4 h-4"></i> Ingresar al Sistema
                 </button>
             </form>
-
-            <div class="divider text-xs text-slate-400">Credenciales de Prueba (Clave: LuxStay2026!)</div>
-            <div class="grid grid-cols-1 gap-1.5 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
-                <div><strong>Admin Global:</strong> <code>admin@luxstay.com</code></div>
-                <div><strong>Recepción Cusco:</strong> <code>recepcion.cusco@luxstay.com</code></div>
-                <div><strong>Recepción Písac:</strong> <code>recepcion.pisac@luxstay.com</code></div>
-                <div><strong>Recepción Arequipa:</strong> <code>recepcion.arequipa@luxstay.com</code></div>
-                <div><strong>Housekeeping Cusco:</strong> <code>hk.cusco@luxstay.com</code></div>
-            </div>
         </div>
     </div>
 </div>

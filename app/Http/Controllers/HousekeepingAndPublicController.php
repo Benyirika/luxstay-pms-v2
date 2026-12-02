@@ -11,6 +11,7 @@ use App\Domain\Incidents\Models\HousekeepingReport;
 use App\Domain\Reservations\Models\Guest;
 use App\Domain\Reservations\Models\Reservation;
 use App\Domain\Reservations\Services\ReservationService;
+use App\Events\HotelOperationsUpdated;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -90,6 +91,8 @@ class HousekeepingAndPublicController extends Controller
             'resolved_by' => Auth::id(),
         ]);
 
+        event(new HotelOperationsUpdated('rooms', "Habitación #{$room->room_number} marcada como LIBRE por Housekeeping.", $room->branch_id));
+
         return back()->with('success', "Habitación #{$room->room_number} marcada como LIBRE y lista para huéspedes.");
     }
 
@@ -136,6 +139,8 @@ class HousekeepingAndPublicController extends Controller
             ? "Avería registrada. Habitación #{$room->room_number} marcada en ROJO (Bloqueada) hasta reparar la falla."
             : 'Reporte enviado a Recepción en tiempo real.';
 
+        event(new HotelOperationsUpdated('housekeeping', "Nuevo reporte en Habitación #{$room->room_number}.", $room->branch_id));
+
         return back()->with('success', $msg);
     }
 
@@ -151,6 +156,8 @@ class HousekeepingAndPublicController extends Controller
         if ($report->type === 'maintenance_issue' && $report->room && $report->room->status === 'blocked') {
             $report->room->update(['status' => 'available']);
         }
+
+        event(new HotelOperationsUpdated('housekeeping', "Incidencia resuelta en Habitación #{$report->room?->room_number}.", $report->branch_id));
 
         return back()->with('success', $report->type === 'lost_and_found'
             ? 'Objeto marcado como devuelto/entregado al huésped.'
@@ -307,6 +314,8 @@ class HousekeepingAndPublicController extends Controller
 
                 return $reservation;
             });
+
+            event(new HotelOperationsUpdated('reservations', "Nueva pre-reserva web {$reservation->code} recibida.", (int) $validated['branch_id']));
 
             return redirect()->route('public.booking', ['clear_draft' => 1])
                 ->with('success', "¡Pre-reserva {$reservation->code} enviada con éxito! Puedes revisar su estado y confirmación en tu panel 'Mis Reservas' aquí abajo.");

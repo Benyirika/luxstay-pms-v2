@@ -2,62 +2,71 @@
 <html lang="es" data-theme="corporate">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
     <title>LuxStay Hotels — Cusco, Písac y Ollantaytambo</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <style>
+        html, body { max-width: 100vw; overflow-x: hidden; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col" x-data="{ authModal: false, authTab: 'register' }">
 
-    <!-- Navbar Público -->
-    <header class="navbar bg-slate-900 text-white px-4 lg:px-12 shadow-lg sticky top-0 z-40">
-        <div class="flex-1 gap-2">
-            <i data-lucide="hotel" class="w-7 h-7 text-amber-400"></i>
-            <span class="font-extrabold text-xl tracking-tight">LuxStay <span class="text-amber-400">HOTELS</span></span>
-        </div>
-        <div class="flex-none gap-2">
-            <a href="{{ route('complaints.index') }}" class="btn btn-ghost btn-xs text-slate-200">
-                <i data-lucide="book-open-check" class="w-4 h-4 text-amber-400"></i> Libro de Reclamaciones
-            </a>
+    <!-- Navbar Público Responsivo -->
+    <header class="bg-slate-900 text-white px-3 sm:px-6 lg:px-12 py-2.5 shadow-lg sticky top-0 z-40">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <i data-lucide="hotel" class="w-6 h-6 sm:w-7 sm:h-7 text-amber-400 shrink-0"></i>
+                <span class="font-extrabold text-base sm:text-xl tracking-tight">LuxStay <span class="text-amber-400">HOTELS</span></span>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+                <a href="{{ route('complaints.index') }}" class="btn btn-ghost btn-xs text-slate-200 px-1.5 sm:px-2" title="Libro de Reclamaciones">
+                    <i data-lucide="book-open-check" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                    <span class="hidden md:inline">Libro de Reclamaciones</span>
+                </a>
 
-            @auth
-                <span class="badge badge-warning badge-sm font-semibold">{{ auth()->user()->name }}</span>
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="btn btn-ghost btn-xs text-rose-300">Salir</button>
-                </form>
-            @else
-                <button @click="authModal = true; authTab = 'login'" class="btn btn-outline btn-xs text-white border-slate-600">
-                    Iniciar Sesión / Registrarse
-                </button>
-            @endauth
+                @auth
+                    <span class="badge badge-warning badge-xs sm:badge-sm font-semibold max-w-[110px] sm:max-w-none truncate">{{ auth()->user()->name }}</span>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="btn btn-ghost btn-xs text-rose-300 px-1.5">Salir</button>
+                    </form>
+                @else
+                    <button @click="authModal = true; authTab = 'login'" class="btn btn-outline btn-xs text-white border-slate-600 px-2">
+                        <span class="sm:hidden">Entrar</span>
+                        <span class="hidden sm:inline">Iniciar Sesión / Registrarse</span>
+                    </button>
+                @endauth
 
-            <a href="{{ route('login') }}" class="btn btn-warning btn-xs font-bold">Intranet Hotel</a>
+                <a href="{{ route('login') }}" class="btn btn-warning btn-xs font-bold px-2">Intranet</a>
+            </div>
         </div>
     </header>
 
-    <!-- Hero Banner -->
-    <section class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white py-10 px-4">
-        <div class="max-w-5xl mx-auto text-center space-y-2">
-            <span class="badge badge-warning font-semibold">CUSCO CENTRO HISTÓRICO · PÍSAC · OLLANTAYTAMBO</span>
-            <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight">Hospitalidad Andina de Primer Nivel</h1>
-            <p class="text-slate-300 max-w-2xl mx-auto text-sm">
+    <!-- Hero Banner Responsivo -->
+    <section class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white py-8 sm:py-10 px-4">
+        <div class="max-w-5xl mx-auto text-center space-y-2.5">
+            <span class="badge badge-warning badge-xs sm:badge-sm font-semibold">CUSCO CENTRO HISTÓRICO · PÍSAC · OLLANTAYTAMBO</span>
+            <h1 class="text-2xl sm:text-3xl md:text-5xl font-extrabold tracking-tight leading-tight">Hospitalidad Andina de Primer Nivel</h1>
+            <p class="text-slate-300 max-w-2xl mx-auto text-xs sm:text-sm">
                 Reserva tu habitación al instante. Inicia sesión o crea tu cuenta para gestionar tus estadías y revisar el estado de confirmación.
             </p>
         </div>
     </section>
 
-    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-8 space-y-8">
+    <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-6 sm:py-8 space-y-6 sm:space-y-8">
         @if(session('success'))
-            <div class="alert alert-success shadow-md">
-                <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+            <div class="alert alert-success shadow-md text-xs sm:text-sm">
+                <i data-lucide="check-circle-2" class="w-5 h-5 shrink-0"></i>
                 <span>{{ session('success') }}</span>
             </div>
         @endif
 
         @if($errors->any())
-            <div class="alert alert-error shadow-md text-white">
-                <i data-lucide="alert-circle" class="w-6 h-6"></i>
-                <ul class="text-xs list-disc list-inside">
+            <div class="alert alert-error shadow-md text-white text-xs sm:text-sm">
+                <i data-lucide="alert-circle" class="w-5 h-5 shrink-0"></i>
+                <ul class="list-disc list-inside">
                     @foreach($errors->all() as $err)
                         <li>{{ $err }}</li>
                     @endforeach
@@ -88,7 +97,7 @@
             $userHasDoc = auth()->check() && !empty(auth()->user()->document_number);
         @endphp
 
-        <!-- Asistente Web con Memoria de Pasos y Límites Configurables por Admin -->
+        <!-- Asistente Web Responsivo -->
         <div class="card bg-white shadow-xl border border-slate-200" x-data="{
             step: 1,
             branchId: '{{ $branches->first()?->id }}',
@@ -268,24 +277,26 @@
                 return base;
             }
         }">
-            <div class="card-body p-6 space-y-6">
-                <ul class="steps steps-horizontal w-full text-xs">
-                    <li class="step" :class="step >= 1 ? 'step-primary font-bold' : ''">1. Sede y Fechas</li>
-                    <li class="step" :class="step >= 2 ? 'step-primary font-bold' : ''">2. Habitación</li>
-                    <li class="step" :class="step >= 3 ? 'step-primary font-bold' : ''">3. Servicios Extra</li>
-                    <li class="step" :class="step >= 4 ? 'step-primary font-bold' : ''">4. Tus Datos</li>
-                    <li class="step" :class="step >= 5 ? 'step-primary font-bold' : ''">5. Pre-Reserva</li>
-                </ul>
+            <div class="card-body p-4 sm:p-6 space-y-5 sm:space-y-6">
+                <div class="overflow-x-auto no-scrollbar pb-1">
+                    <ul class="steps steps-horizontal min-w-[460px] w-full text-[11px] sm:text-xs">
+                        <li class="step" :class="step >= 1 ? 'step-primary font-bold' : ''">1. Sede y Fechas</li>
+                        <li class="step" :class="step >= 2 ? 'step-primary font-bold' : ''">2. Habitación</li>
+                        <li class="step" :class="step >= 3 ? 'step-primary font-bold' : ''">3. Servicios Extra</li>
+                        <li class="step" :class="step >= 4 ? 'step-primary font-bold' : ''">4. Tus Datos</li>
+                        <li class="step" :class="step >= 5 ? 'step-primary font-bold' : ''">5. Pre-Reserva</li>
+                    </ul>
+                </div>
 
                 <form method="POST" action="{{ route('public.booking.store') }}" class="space-y-5">
                     @csrf
 
                     <!-- Paso 1 -->
                     <div x-show="step === 1" class="space-y-4">
-                        <h2 class="text-lg font-bold">1. Elige Sede y Fechas (Solo fechas vigentes)</h2>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <h2 class="text-base sm:text-lg font-bold">1. Elige Sede y Fechas (Solo fechas vigentes)</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
                             <div class="form-control">
-                                <label class="label"><span class="label-text font-semibold">Sede LuxStay</span></label>
+                                <label class="label py-1"><span class="label-text font-semibold text-xs sm:text-sm">Sede LuxStay</span></label>
                                 <select name="branch_id" x-model="branchId" @change="saveDraft()" class="select select-bordered w-full" required>
                                     @foreach($branches as $b)
                                         <option value="{{ $b->id }}">{{ $b->name }} — {{ $b->city }}</option>
@@ -293,24 +304,24 @@
                                 </select>
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text font-semibold">Fecha Check-In</span></label>
+                                <label class="label py-1"><span class="label-text font-semibold text-xs sm:text-sm">Fecha Check-In</span></label>
                                 <input type="text" x-ref="inPicker" name="check_in_at" x-model="checkIn" readonly required class="input input-bordered w-full bg-white cursor-pointer">
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text font-semibold">Fecha Check-Out</span></label>
+                                <label class="label py-1"><span class="label-text font-semibold text-xs sm:text-sm">Fecha Check-Out</span></label>
                                 <input type="text" x-ref="outPicker" name="check_out_at" x-model="checkOut" readonly required class="input input-bordered w-full bg-white cursor-pointer">
                             </div>
                         </div>
                         <div class="text-xs text-slate-500">Estadía seleccionada: <strong x-text="nights"></strong> noche(s).</div>
                         <div class="flex justify-end">
-                            <button type="button" @click="saveDraft(); step = 2" class="btn btn-primary">Ver Habitaciones Disponibles →</button>
+                            <button type="button" @click="saveDraft(); step = 2" class="btn btn-primary w-full sm:w-auto">Ver Habitaciones Disponibles →</button>
                         </div>
                     </div>
 
                     <!-- Paso 2 -->
                     <div x-show="step === 2" class="space-y-4">
-                        <h2 class="text-lg font-bold">2. Elige tu Habitación (Máx. 1 niño adicional por habitación)</h2>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <h2 class="text-base sm:text-lg font-bold">2. Elige tu Habitación (Máx. 1 niño adicional por habitación)</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                             <template x-for="rt in roomTypes" :key="rt.id">
                                 <div @click="selectRoomType(rt)"
                                      :class="selectedType && selectedType.id === rt.id ? 'border-primary bg-blue-50/40 ring-2 ring-primary/30' : 'border-slate-200'"
@@ -324,10 +335,10 @@
                         </div>
                         <input type="hidden" name="room_type_id" :value="selectedType ? selectedType.id : ''">
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-2">
                             <div class="form-control">
-                                <label class="label">
-                                    <span class="label-text font-semibold">
+                                <label class="label py-1">
+                                    <span class="label-text font-semibold text-xs sm:text-sm">
                                         Adultos (Máx. <span x-text="selectedType?.max_adults ?? 1"></span> para <span x-text="selectedType?.name"></span>)
                                     </span>
                                 </label>
@@ -338,7 +349,7 @@
                                 </select>
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text font-semibold">Niños (Máximo 1 adicional)</span></label>
+                                <label class="label py-1"><span class="label-text font-semibold text-xs sm:text-sm">Niños (Máximo 1 adicional)</span></label>
                                 <select name="children_count" x-model.number="children" @change="reclampAllExtras(); saveDraft()" class="select select-bordered w-full">
                                     <option :value="0">Sin niños</option>
                                     <option :value="1">1 niño</option>
@@ -346,20 +357,20 @@
                             </div>
                         </div>
 
-                        <div class="flex justify-between">
-                            <button type="button" @click="step = 1" class="btn btn-ghost">← Atrás</button>
-                            <button type="button" @click="saveDraft(); step = 3" class="btn btn-primary">Personalizar Servicios →</button>
+                        <div class="flex flex-col-reverse sm:flex-row justify-between gap-2">
+                            <button type="button" @click="step = 1" class="btn btn-ghost w-full sm:w-auto">← Atrás</button>
+                            <button type="button" @click="saveDraft(); step = 3" class="btn btn-primary w-full sm:w-auto">Personalizar Servicios →</button>
                         </div>
                     </div>
 
-                    <!-- Paso 3 (Topes configurables desde Admin y ajustados en vivo según noches/huéspedes) -->
+                    <!-- Paso 3 -->
                     <div x-show="step === 3" class="space-y-4">
-                        <h2 class="text-lg font-bold">3. Añade Servicios Extra a tu Estadía</h2>
+                        <h2 class="text-base sm:text-lg font-bold">3. Añade Servicios Extra a tu Estadía</h2>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <template x-for="srv in extras" :key="srv.id">
-                                <div class="flex justify-between items-center p-3 rounded-xl border border-slate-200 bg-slate-50">
-                                    <div>
-                                        <div class="font-semibold text-sm" x-text="srv.name"></div>
+                                <div class="flex justify-between items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-sm truncate" x-text="srv.name"></div>
                                         <div class="text-xs text-slate-500">
                                             S/ <span x-text="srv.price_pen.toFixed(2)"></span> ·
                                             <span class="text-blue-700 font-medium" x-text="getLimitHint(srv)"></span>
@@ -369,13 +380,13 @@
                                            x-model.number="selectedExtras[srv.id]"
                                            @input="clampExtra(srv)"
                                            min="0" :max="getMaxQty(srv)" value="0"
-                                           class="input input-bordered input-sm w-20 text-center font-bold">
+                                           class="input input-bordered input-sm w-20 text-center font-bold shrink-0">
                                 </div>
                             </template>
                         </div>
-                        <div class="flex justify-between">
-                            <button type="button" @click="step = 2" class="btn btn-ghost">← Atrás</button>
-                            <button type="button" @click="goToStep4()" class="btn btn-primary">
+                        <div class="flex flex-col-reverse sm:flex-row justify-between gap-2">
+                            <button type="button" @click="step = 2" class="btn btn-ghost w-full sm:w-auto">← Atrás</button>
+                            <button type="button" @click="goToStep4()" class="btn btn-primary w-full sm:w-auto">
                                 <span x-text="isLoggedIn ? 'Continuar a Tus Datos →' : 'Inicia Sesión para Reservar →'"></span>
                             </button>
                         </div>
@@ -383,9 +394,9 @@
 
                     <!-- Paso 4 -->
                     <div x-show="step === 4" class="space-y-4">
-                        <div class="flex justify-between items-center">
-                            <h2 class="text-lg font-bold">4. Datos de Validación del Huésped Titular</h2>
-                            <span class="badge badge-info badge-sm text-white font-semibold">Titular verificado de la cuenta</span>
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h2 class="text-base sm:text-lg font-bold">4. Datos de Validación del Huésped Titular</h2>
+                            <span class="badge badge-info badge-sm text-white font-semibold">Titular verificado</span>
                         </div>
 
                         <div x-show="validationMsg" x-cloak class="alert alert-error text-white text-xs py-2.5">
@@ -394,7 +405,7 @@
 
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">Tipo Documento</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">Tipo Documento</span></label>
                                 <select name="document_type" x-model="docType" class="select select-bordered w-full {{ $userHasDoc ? 'bg-slate-100 pointer-events-none' : '' }}" required>
                                     <option value="DNI">DNI (8 dígitos)</option>
                                     <option value="PASAPORTE">Pasaporte (6-12 car.)</option>
@@ -402,7 +413,7 @@
                                 </select>
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">N° Documento {{ $userHasDoc ? '(Bloqueado)' : '*' }}</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">N° Documento {{ $userHasDoc ? '(Bloqueado)' : '*' }}</span></label>
                                 <input type="text" name="document_number" x-model="docNumber"
                                        {{ $userHasDoc ? 'readonly' : '' }}
                                        :maxlength="docType === 'DNI' ? 8 : 12"
@@ -410,7 +421,7 @@
                                        class="input input-bordered w-full {{ $userHasDoc ? 'bg-slate-100 font-bold text-slate-700 cursor-not-allowed' : '' }}">
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">Nacionalidad {{ session()->has('client_nationality') ? '(Registrada)' : '*' }}</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">Nacionalidad {{ session()->has('client_nationality') ? '(Registrada)' : '*' }}</span></label>
                                 <input type="text" name="nationality" x-model="nationality"
                                        {{ session()->has('client_nationality') ? 'readonly' : '' }}
                                        placeholder="Nacionalidad *" required
@@ -420,13 +431,13 @@
 
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">Titular de la Reserva</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">Titular de la Reserva</span></label>
                                 <input type="text" name="full_name" value="{{ auth()->user()?->name }}" readonly required class="input input-bordered w-full bg-slate-100 font-semibold text-slate-700 cursor-not-allowed">
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">Teléfono / WhatsApp (Prefijo + Número) *</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">Teléfono / WhatsApp *</span></label>
                                 <div class="join w-full">
-                                    <select name="phone_prefix" x-model="phonePrefix" class="select select-bordered join-item w-28 text-xs font-bold">
+                                    <select name="phone_prefix" x-model="phonePrefix" class="select select-bordered join-item w-24 sm:w-28 text-xs font-bold">
                                         <option value="+51">🇵🇪 +51</option>
                                         <option value="+1">🇺🇸 +1</option>
                                         <option value="+34">🇪🇸 +34</option>
@@ -448,47 +459,47 @@
                                 </div>
                             </div>
                             <div class="form-control">
-                                <label class="label"><span class="label-text text-xs font-semibold">Correo Electrónico</span></label>
+                                <label class="label py-1"><span class="label-text text-xs font-semibold">Correo Electrónico</span></label>
                                 <input type="email" name="email" value="{{ auth()->user()?->email }}" readonly required class="input input-bordered w-full bg-slate-100 text-slate-700 cursor-not-allowed">
                             </div>
                         </div>
 
-                        <div class="flex justify-between">
-                            <button type="button" @click="step = 3" class="btn btn-ghost">← Atrás</button>
-                            <button type="button" @click="validateStep4AndContinue()" class="btn btn-primary">Revisar Pre-Reserva →</button>
+                        <div class="flex flex-col-reverse sm:flex-row justify-between gap-2">
+                            <button type="button" @click="step = 3" class="btn btn-ghost w-full sm:w-auto">← Atrás</button>
+                            <button type="button" @click="validateStep4AndContinue()" class="btn btn-primary w-full sm:w-auto">Revisar Pre-Reserva →</button>
                         </div>
                     </div>
 
                     <!-- Paso 5 -->
                     <div x-show="step === 5" class="space-y-4">
-                        <h2 class="text-lg font-bold text-emerald-700">5. Confirmar Solicitud de Pre-Reserva</h2>
-                        <div class="p-4 rounded-xl bg-slate-100 text-sm space-y-1.5 border border-slate-200">
+                        <h2 class="text-base sm:text-lg font-bold text-emerald-700">5. Confirmar Solicitud de Pre-Reserva</h2>
+                        <div class="p-4 rounded-xl bg-slate-100 text-xs sm:text-sm space-y-1.5 border border-slate-200">
                             <div><strong>Titular Único:</strong> {{ auth()->user()?->name }} (<span x-text="docType + ' ' + docNumber"></span>)</div>
                             <div><strong>Habitación:</strong> <span x-text="selectedType?.name"></span> (<span x-text="nights"></span> noches)</div>
                             <div><strong>Fechas:</strong> <span x-text="checkIn"></span> al <span x-text="checkOut"></span></div>
                             <div><strong>Huéspedes:</strong> <span x-text="adults"></span> adulto(s), <span x-text="children"></span> niño(s)</div>
                             <div><strong>Contacto:</strong> <span x-text="phonePrefix + ' ' + phoneNumber"></span> · {{ auth()->user()?->email }}</div>
-                            <div class="text-lg font-extrabold text-slate-900 pt-2 border-t border-slate-300">Total Estimado: S/ <span x-text="totalPen().toFixed(2)"></span></div>
+                            <div class="text-base sm:text-lg font-extrabold text-slate-900 pt-2 border-t border-slate-300">Total Estimado: S/ <span x-text="totalPen().toFixed(2)"></span></div>
                         </div>
-                        <div class="flex justify-between">
-                            <button type="button" @click="step = 4" class="btn btn-ghost">← Atrás</button>
-                            <button type="submit" class="btn btn-success text-white">Enviar Pre-Reserva</button>
+                        <div class="flex flex-col-reverse sm:flex-row justify-between gap-2">
+                            <button type="button" @click="step = 4" class="btn btn-ghost w-full sm:w-auto">← Atrás</button>
+                            <button type="submit" class="btn btn-success text-white w-full sm:w-auto">Enviar Pre-Reserva</button>
                         </div>
                     </div>
                 </form>
             </div>
         </div>
 
-        <!-- Panel "Mis Reservas" para el Cliente Autenticado -->
+        <!-- Panel "Mis Reservas" -->
         @auth
         <div class="card bg-white shadow-lg border border-slate-200">
-            <div class="card-body p-6 space-y-4">
+            <div class="card-body p-4 sm:p-6 space-y-4">
                 <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3">
                     <div>
-                        <h2 class="text-xl font-extrabold text-slate-900">Mis Reservas y Pre-Reservas ({{ $myReservations->count() }})</h2>
+                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Mis Reservas y Pre-Reservas ({{ $myReservations->count() }})</h2>
                         <p class="text-xs text-slate-500">Consulta el estado de confirmación, detalle de servicios contratados y notificaciones del hotel.</p>
                     </div>
-                    <span class="badge badge-neutral">{{ auth()->user()->email }}</span>
+                    <span class="badge badge-neutral badge-sm max-w-full truncate">{{ auth()->user()->email }}</span>
                 </div>
 
                 @if($myReservations->isEmpty())
@@ -511,9 +522,9 @@
                             @endphp
                             <div class="p-4 rounded-2xl border-2 {{ $ui['border'] }} space-y-2.5 flex flex-col justify-between">
                                 <div class="space-y-2">
-                                    <div class="flex justify-between items-center gap-2">
+                                    <div class="flex flex-wrap justify-between items-center gap-2">
                                         <span class="font-extrabold text-sm text-slate-900">{{ $res->code }}</span>
-                                        <span class="badge badge-sm {{ $ui['badge'] }}">{{ $ui['label'] }}</span>
+                                        <span class="badge badge-xs sm:badge-sm {{ $ui['badge'] }}">{{ $ui['label'] }}</span>
                                     </div>
 
                                     <div class="text-xs text-slate-700 space-y-0.5">
@@ -569,22 +580,22 @@
     </footer>
 
     <!-- Modal Autenticación Clientes -->
-    <div x-show="authModal" x-cloak class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4" @click.away="authModal = false">
+    <div x-show="authModal" x-cloak class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto" @click.away="authModal = false">
             <div class="flex justify-between items-center">
-                <h3 class="text-lg font-bold text-slate-900">Identifícate para Continuar</h3>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900">Identifícate para Continuar</h3>
                 <button @click="authModal = false" class="btn btn-xs btn-circle btn-ghost">✕</button>
             </div>
 
-            <a href="{{ route('auth.google') }}" class="btn btn-outline w-full gap-2">
+            <a href="{{ route('auth.google') }}" class="btn btn-outline btn-sm w-full gap-2">
                 <i data-lucide="chrome" class="w-4 h-4 text-rose-500"></i> Continuar con Google
             </a>
 
-            <div class="divider text-xs text-slate-400">O con tu cuenta LuxStay</div>
+            <div class="divider text-xs text-slate-400 my-1">O con tu cuenta LuxStay</div>
 
             <div class="tabs tabs-boxed grid grid-cols-2">
-                <a class="tab" :class="authTab === 'login' ? 'tab-active' : ''" @click="authTab = 'login'">Iniciar Sesión</a>
-                <a class="tab" :class="authTab === 'register' ? 'tab-active' : ''" @click="authTab = 'register'">Crear Cuenta</a>
+                <a class="tab text-xs" :class="authTab === 'login' ? 'tab-active' : ''" @click="authTab = 'login'">Iniciar Sesión</a>
+                <a class="tab text-xs" :class="authTab === 'register' ? 'tab-active' : ''" @click="authTab = 'register'">Crear Cuenta</a>
             </div>
 
             <form x-show="authTab === 'login'" method="POST" action="{{ route('client.login') }}" class="space-y-3">
@@ -597,7 +608,7 @@
             <form x-show="authTab === 'register'" method="POST" action="{{ route('client.register') }}" class="space-y-2.5" x-data="{ regDocType: 'DNI' }">
                 @csrf
                 <input type="text" name="name" required placeholder="Apellidos y Nombres Completos *" class="input input-bordered input-sm w-full">
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <select name="document_type" x-model="regDocType" class="select select-bordered select-sm w-full" required>
                         <option value="DNI">DNI (8 dígitos)</option>
                         <option value="PASAPORTE">Pasaporte</option>
