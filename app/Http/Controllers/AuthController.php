@@ -51,7 +51,7 @@ class AuthController extends Controller
         }
 
         /** @var User $user */
-        $user = Auth::user();
+        $user = User::with(['branch', 'roles'])->findOrFail(Auth::id());
 
         // Validar que el usuario no pertenezca a una sucursal inactiva o Arequipa
         if ($user->branch && (!$user->branch->is_active || str_contains(mb_strtolower($user->branch->name), 'arequipa'))) {
@@ -78,6 +78,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+        $request->session()->save();
 
         return $this->redirectByRole($user);
     }
@@ -87,6 +88,7 @@ class AuthController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        $request->session()->save();
 
         return redirect()->route('login');
     }

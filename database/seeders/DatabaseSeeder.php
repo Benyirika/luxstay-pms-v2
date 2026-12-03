@@ -32,6 +32,7 @@ class DatabaseSeeder extends Seeder
             'city' => 'Cusco',
             'address' => 'Av. El Sol 458, Centro Histórico, Cusco',
             'phone' => '+51 84 224510',
+            'is_active' => true,
         ]);
 
         $pisac = Branch::updateOrCreate(['code' => 'PIS'], [
@@ -39,6 +40,7 @@ class DatabaseSeeder extends Seeder
             'city' => 'Písac',
             'address' => 'Calle Intihuatana 112, Písac, Calca',
             'phone' => '+51 84 203190',
+            'is_active' => true,
         ]);
 
         $ollantaytambo = Branch::updateOrCreate(['code' => 'OLL'], [
@@ -46,6 +48,7 @@ class DatabaseSeeder extends Seeder
             'city' => 'Ollantaytambo',
             'address' => 'Av. Ferrocarril s/n, Ollantaytambo, Urubamba',
             'phone' => '+51 84 204180',
+            'is_active' => true,
         ]);
 
         // 3. Tipos de Habitación (Capacidades estrictas + máx 1 niño)
@@ -87,13 +90,14 @@ class DatabaseSeeder extends Seeder
         }
 
         // 5. Usuarios Operativos (10 cuentas)
-        $admin = User::firstOrCreate(['email' => 'admin@luxstay.com'], [
+        $admin = User::updateOrCreate(['email' => 'admin@luxstay.com'], [
             'branch_id' => null,
             'name' => 'Daniel Prado (Admin General)',
             'document_number' => '72458910',
             'password' => Hash::make('LuxStay2026!'),
+            'is_active' => true,
         ]);
-        $admin->assignRole($adminRole);
+        $admin->syncRoles([$adminRole]);
 
         $staff = [
             ['email' => 'recepcion.cusco@luxstay.com', 'name' => 'Recepción Cusco', 'branch' => $cusco->id, 'role' => $recepRole, 'doc' => '45128963'],
@@ -108,13 +112,14 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($staff as $s) {
-            $u = User::firstOrCreate(['email' => $s['email']], [
+            $u = User::updateOrCreate(['email' => $s['email']], [
                 'branch_id' => $s['branch'],
                 'name' => $s['name'],
                 'document_number' => $s['doc'],
                 'password' => Hash::make('LuxStay2026!'),
+                'is_active' => true,
             ]);
-            $u->assignRole($s['role']);
+            $u->syncRoles([$s['role']]);
         }
 
         // 6. Tipo de cambio diario (favorable al hotel)
