@@ -108,6 +108,10 @@ class ReservationService
 
     public function checkIn(Reservation $reservation, int $roomId): Reservation
     {
+        if (!in_array($reservation->status, ['pending_confirmation', 'confirmed'], true)) {
+            throw new InvalidArgumentException("No es posible realizar Check-in: la reserva {$reservation->code} está en estado '{$reservation->status}'.");
+        }
+
         return DB::transaction(function () use ($reservation, $roomId) {
             $room = Room::where('branch_id', $reservation->branch_id)
                 ->where('room_type_id', $reservation->room_type_id)
@@ -137,6 +141,10 @@ class ReservationService
 
     public function checkOut(Reservation $reservation): Reservation
     {
+        if ($reservation->status !== 'checked_in') {
+            throw new InvalidArgumentException("No es posible realizar Check-out: la reserva {$reservation->code} no tiene un huésped alojado (estado '{$reservation->status}').");
+        }
+
         return DB::transaction(function () use ($reservation) {
             $this->recalculateTotals($reservation);
             $reservation->refresh();

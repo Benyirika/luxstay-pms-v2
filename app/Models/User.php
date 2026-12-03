@@ -19,6 +19,7 @@ class User extends Authenticatable
         'branch_id',
         'name',
         'email',
+        'google_id',
         'document_number',
         'password',
         'is_active',

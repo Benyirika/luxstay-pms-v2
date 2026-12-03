@@ -38,3 +38,10 @@ luxstay_v2_backup_*.sql
 .phpunit.result.cache
 *.sql
 /storage/app/private/id_scans/*
+# Laravel Boost / agentes IA (local)
+/.claude/
+/.mcp.json
+/boost.json
+/CLAUDE.md
+/AGENTS.md
+/.github/skills/

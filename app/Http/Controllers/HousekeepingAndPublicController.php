@@ -71,6 +71,8 @@ class HousekeepingAndPublicController extends Controller
 
     public function markRoomClean(Room $room): RedirectResponse
     {
+        $this->authorizeBranchAccess($room->branch_id);
+
         $room->update(['status' => 'available']);
 
         HousekeepingReport::where('room_id', $room->id)
@@ -106,6 +108,7 @@ class HousekeepingAndPublicController extends Controller
         ]);
 
         $room = Room::findOrFail($validated['room_id']);
+        $this->authorizeBranchAccess($room->branch_id);
 
         $hasPriorStay = Reservation::where('room_id', $room->id)
             ->whereIn('status', ['checked_in', 'checked_out'])
@@ -146,6 +149,8 @@ class HousekeepingAndPublicController extends Controller
 
     public function resolveHousekeepingReport(HousekeepingReport $report): RedirectResponse
     {
+        $this->authorizeBranchAccess($report->branch_id);
+
         $newStatus = $report->type === 'lost_and_found' ? 'returned_to_guest' : 'resolved';
 
         $report->update([
@@ -272,7 +277,7 @@ class HousekeepingAndPublicController extends Controller
                     ]
                 );
 
-                $nights = max(1, (int) $checkIn->startOfDay()->diffInDays($checkOut->startOfDay()));
+                $nights = max(1, (int) $checkIn->copy()->startOfDay()->diffInDays($checkOut->copy()->startOfDay()));
                 $subtotal = round((float) $roomType->base_price_pen * $nights, 2);
 
                 $reservation = Reservation::create([
@@ -413,6 +418,8 @@ class HousekeepingAndPublicController extends Controller
 
     public function replyComplaint(Request $request, ComplaintBook $complaint): RedirectResponse
     {
+        $this->authorizeBranchAccess($complaint->branch_id);
+
         $validated = $request->validate(['hotel_response' => ['required', 'string', 'min:5']]);
 
         $complaint->update([

@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Laravel\Facades\Image;
 
 class ReservationController extends Controller
@@ -163,7 +164,9 @@ class ReservationController extends Controller
             );
 
             $scanFile = $request->file('primary_id_scan');
-            $encoded = Image::read($scanFile->getRealPath())->scaleDown(width: 1200)->toJpeg(82);
+            $encoded = Image::decodePath($scanFile->getRealPath())
+                ->scaleDown(width: 1200)
+                ->encode(new JpegEncoder(quality: 82));
             $privateScanPath = 'id_scans/' . now()->format('Y/m') . '/' . Str::uuid() . '.jpg';
             Storage::disk('local')->put($privateScanPath, (string) $encoded);
 
@@ -187,7 +190,7 @@ class ReservationController extends Controller
                     ]
                 );
 
-                $nights = max(1, (int) $checkIn->startOfDay()->diffInDays($checkOut->startOfDay()));
+                $nights = max(1, (int) $checkIn->copy()->startOfDay()->diffInDays($checkOut->copy()->startOfDay()));
                 $roomSubtotal = round((float) $roomType->base_price_pen * $nights, 2);
 
                 $reservation = Reservation::create([
@@ -257,6 +260,8 @@ class ReservationController extends Controller
 
     public function show(Reservation $reservation, CancellationPenaltyService $penaltyService): View
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         $reservation->load([
             'branch', 'roomType', 'room', 'primaryGuest', 'guests',
             'extraServices', 'payments.receiver', 'damages', 'roomChangeLogs.fromRoom', 'roomChangeLogs.toRoom'
@@ -308,6 +313,8 @@ class ReservationController extends Controller
 
     public function addExtra(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         if ($this->isReservationStayExpiredOrClosed($reservation)) {
             return back()->withErrors(['error' => 'No se pueden agregar servicios extra a una reserva ya finalizada o cuya fecha de Check-out ya venció.']);
         }
@@ -344,6 +351,8 @@ class ReservationController extends Controller
 
     public function addPayment(Request $request, Reservation $reservation, PaymentCurrencyService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         $validated = $request->validate([
             'payer_name'      => ['nullable', 'string', 'max:120'],
             'payment_method'  => ['required', Rule::in(['cash', 'card', 'transfer'])],
@@ -373,6 +382,8 @@ class ReservationController extends Controller
 
     public function checkIn(Request $request, Reservation $reservation, ReservationService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         $validated = $request->validate(['room_id' => ['required', 'exists:rooms,id']]);
 
         try {
@@ -386,12 +397,14 @@ class ReservationController extends Controller
 
     public function confirmPreReservation(Request $request, Reservation $reservation): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         if ($reservation->status !== 'pending_confirmation') {
             return back()->withErrors(['error' => 'Esta reserva ya fue procesada anteriormente.']);
         }
 
         $validated = $request->validate([
-            'room_id'    => ['nullable', 'exists:rooms,id'],
+            'room_id'    => ['nullable', Rule::exists('rooms', 'id')->where('branch_id', $reservation->branch_id)],
             'staff_note' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -409,6 +422,8 @@ class ReservationController extends Controller
 
     public function checkOut(Reservation $reservation, ReservationService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         try {
             $service->checkOut($reservation);
             event(new HotelOperationsUpdated('reservations', "Check-out completado en {$reservation->code}. Habitación enviada a limpieza.", $reservation->branch_id));
@@ -420,6 +435,12 @@ class ReservationController extends Controller
 
     public function cancel(Request $request, Reservation $reservation, CancellationPenaltyService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
+        if (!in_array($reservation->status, ['pending_confirmation', 'confirmed'], true)) {
+            return back()->withErrors(['error' => 'Solo se pueden cancelar reservas pendientes o confirmadas que aún no iniciaron su estadía.']);
+        }
+
         $validated = $request->validate([
             'cancellation_reason' => ['required', 'string', 'min:5', 'max:500'],
             'is_no_show'          => ['nullable', 'boolean'],
@@ -434,6 +455,8 @@ class ReservationController extends Controller
 
     public function storeDamage(Request $request, Reservation $reservation, IncidentAndPoliceService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         if ($this->isReservationStayExpiredOrClosed($reservation)) {
             return back()->withErrors(['error' => 'No es posible registrar destrozos cuando el huésped ya realizó Check-out o la fecha de salida ya venció.']);
         }
@@ -454,17 +477,21 @@ class ReservationController extends Controller
 
     public function signDamageAct(Request $request, RoomDamage $damage, IncidentAndPoliceService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($damage->reservation?->branch_id);
+
         $validated = $request->validate([
             'signature_base64' => ['required', 'string', 'starts_with:data:image/png;base64,'],
         ]);
 
         $service->signDamageAct($damage, $validated['signature_base64']);
 
-        return back()->with('success', 'Acta de Cargo firmada digitalmente. Bloqueo de Check-out levantado.');
+        return back()->with('success', 'Acta firmada. El check-out permanecerá bloqueado hasta saldar el pago del cargo por daño.');
     }
 
     public function policeReportPdf(Reservation $reservation, IncidentAndPoliceService $service)
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         $pdf = $service->generatePoliceReportPdf($reservation);
 
         return $pdf->download("Ficha_Policial_{$reservation->code}.pdf");

@@ -50,6 +50,8 @@ class ReceptionDashboardController extends Controller
 
     public function changeRoom(Request $request, Reservation $reservation, IncidentAndPoliceService $service): RedirectResponse
     {
+        $this->authorizeBranchAccess($reservation->branch_id);
+
         $validated = $request->validate([
             'new_room_id' => ['required', 'exists:rooms,id'],
             'reason'      => ['required', 'string', 'min:5', 'max:500'],
