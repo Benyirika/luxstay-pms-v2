@@ -1,3 +1,11 @@
+@php
+    if (request()->has('resume_step')) {
+        $rawStep = request()->query('resume_step');
+        if (!is_string($rawStep) || !ctype_digit($rawStep) || (int) $rawStep < 1 || (int) $rawStep > 5) {
+            abort(404);
+        }
+    }
+@endphp
 <!DOCTYPE html>
 <html lang="es" data-theme="corporate">
 <head>
@@ -28,12 +36,20 @@
 
                 @auth
                     <span class="badge badge-warning badge-xs sm:badge-sm font-semibold max-w-[110px] sm:max-w-none truncate">{{ auth()->user()->name }}</span>
-                    <form method="POST" action="{{ route('logout') }}">
+                    <form method="POST" action="{{ route('logout') }}" onsubmit="localStorage.removeItem('luxstay_booking_draft')">
                         @csrf
                         <button class="btn btn-ghost btn-xs text-rose-300 px-1.5">Salir</button>
                     </form>
                 @else
-                    <button @click="authModal = true; authTab = 'login'" class="btn btn-outline btn-xs text-white border-slate-600 px-2">
+                    <button @click="
+                        try {
+                            const d = JSON.parse(localStorage.getItem('luxstay_booking_draft') || '{}');
+                            d.readyForAuthStep4 = false;
+                            localStorage.setItem('luxstay_booking_draft', JSON.stringify(d));
+                        } catch (e) {}
+                        authModal = true;
+                        authTab = 'login';
+                    " class="btn btn-outline btn-xs text-white border-slate-600 px-2">
                         <span class="sm:hidden">Entrar</span>
                         <span class="hidden sm:inline">Iniciar Sesión / Registrarse</span>
                     </button>
@@ -100,7 +116,10 @@
         <!-- Asistente Web Responsivo -->
         <div class="card bg-white shadow-xl border border-slate-200" x-data="{
             step: 1,
+            maxReachedStep: 1,
+            readyForAuthStep4: false,
             branchId: '{{ $branches->first()?->id }}',
+            validBranchIds: @js($branches->pluck('id')->map(fn($id) => (string) $id)->values()),
             todayStr: '{{ now()->timezone('America/Lima')->format('Y-m-d') }}',
             checkIn: '{{ now()->timezone('America/Lima')->format('Y-m-d') }}',
             checkOut: '{{ now()->timezone('America/Lima')->addDay()->format('Y-m-d') }}',
@@ -123,41 +142,101 @@
                 return this.roomTypes.find(r => r.id == this.selectedTypeId) || this.roomTypes[0];
             },
 
-            saveDraft() {
+            saveDraft(overrideReady = null) {
+                if (overrideReady !== null) {
+                    this.readyForAuthStep4 = overrideReady;
+                }
                 localStorage.setItem('luxstay_booking_draft', JSON.stringify({
-                    branchId: this.branchId,
+                    branchId: String(this.branchId),
                     checkIn: this.checkIn,
                     checkOut: this.checkOut,
                     selectedTypeId: this.selectedTypeId,
                     adults: this.adults,
                     children: this.children,
                     selectedExtras: this.selectedExtras,
+                    maxReachedStep: this.maxReachedStep,
+                    readyForAuthStep4: this.readyForAuthStep4,
                 }));
             },
 
-            loadDraft() {
+            hasValidSteps1To3(d) {
+                if (!d || typeof d !== 'object') return false;
+                const branchOk = this.validBranchIds.includes(String(d.branchId || ''));
+                const datesOk = typeof d.checkIn === 'string' && typeof d.checkOut === 'string'
+                    && d.checkIn >= this.todayStr && d.checkOut > d.checkIn;
+                const roomObj = this.roomTypes.find(r => r.id == d.selectedTypeId);
+                const guestsOk = roomObj && Number(d.adults) >= 1 && Number(d.adults) <= roomObj.max_adults
+                    && (Number(d.children || 0) === 0 || Number(d.children) === 1);
+                return Boolean(branchOk && datesOk && roomObj && guestsOk && Number(d.maxReachedStep) >= 3);
+            },
+
+            scanAndValidateFlow() {
                 const params = new URLSearchParams(window.location.search);
+                const requestedStepRaw = params.get('resume_step');
+
+                // Limpiar parámetros de paso de la URL para evitar manipulación externa
+                if (requestedStepRaw !== null) {
+                    window.history.replaceState({}, document.title, window.location.pathname);
+                }
+
                 if (params.get('clear_draft') === '1') {
                     localStorage.removeItem('luxstay_booking_draft');
+                    this.step = 1;
+                    this.maxReachedStep = 1;
+                    this.readyForAuthStep4 = false;
                     return;
                 }
+
+                let d = null;
                 const raw = localStorage.getItem('luxstay_booking_draft');
                 if (raw) {
-                    try {
-                        const d = JSON.parse(raw);
-                        if (d.branchId) this.branchId = d.branchId;
-                        if (d.checkIn && d.checkIn >= this.todayStr) this.checkIn = d.checkIn;
-                        if (d.checkOut && d.checkOut > this.checkIn) this.checkOut = d.checkOut;
-                        if (d.selectedTypeId) this.selectedTypeId = d.selectedTypeId;
-                        if (d.adults) this.adults = d.adults;
-                        if (d.children !== undefined) this.children = d.children;
-                        if (d.selectedExtras) this.selectedExtras = d.selectedExtras;
-                        this.calcNights();
-                    } catch (e) {}
+                    try { d = JSON.parse(raw); } catch (e) { d = null; }
                 }
-                if (params.get('resume_step') === '4' && this.isLoggedIn) {
+
+                const validProgress = this.hasValidSteps1To3(d);
+
+                if (validProgress) {
+                    this.branchId = String(d.branchId);
+                    this.checkIn = d.checkIn;
+                    this.checkOut = d.checkOut;
+                    this.selectedTypeId = d.selectedTypeId;
+                    this.adults = Number(d.adults);
+                    this.children = Number(d.children || 0);
+                    this.selectedExtras = d.selectedExtras || {};
+                    this.maxReachedStep = Math.min(4, Math.max(1, Number(d.maxReachedStep || 1)));
+                    this.readyForAuthStep4 = Boolean(d.readyForAuthStep4);
+                    this.calcNights();
+                } else {
+                    localStorage.removeItem('luxstay_booking_draft');
+                    this.step = 1;
+                    this.maxReachedStep = 1;
+                    this.readyForAuthStep4 = false;
+                    return;
+                }
+
+                // Caso A: El usuario venía del Paso 3 esperando autenticarse para entrar al Paso 4
+                if (this.isLoggedIn && this.readyForAuthStep4 && validProgress) {
                     this.step = 4;
+                    this.maxReachedStep = 4;
+                    this.saveDraft(false);
+                    return;
                 }
+
+                // Caso B: Intentó forzar ?resume_step=2..5 por URL -> solo se permite si ya alcanzó ese paso legítimamente
+                if (requestedStepRaw !== null) {
+                    const target = parseInt(requestedStepRaw, 10);
+                    if (target >= 2 && target <= 3 && this.maxReachedStep >= target) {
+                        this.step = target;
+                    } else if (target === 4 && this.isLoggedIn && validProgress) {
+                        this.step = 4;
+                    } else {
+                        this.step = 1;
+                    }
+                    return;
+                }
+
+                // Caso C: Inició sesión desde la cabecera sin haber completado flujo hacia Paso 4 -> queda en Paso 1
+                this.step = 1;
             },
 
             selectRoomType(rt) {
@@ -200,7 +279,7 @@
             },
 
             init() {
-                this.loadDraft();
+                this.scanAndValidateFlow();
                 flatpickr(this.$refs.inPicker, {
                     minDate: 'today',
                     defaultDate: this.checkIn,
@@ -239,12 +318,27 @@
                 this.nights = diff > 0 ? diff : 1;
             },
 
+            goToStep2() {
+                this.maxReachedStep = Math.max(this.maxReachedStep, 2);
+                this.saveDraft(false);
+                this.step = 2;
+            },
+
+            goToStep3() {
+                this.maxReachedStep = Math.max(this.maxReachedStep, 3);
+                this.saveDraft(false);
+                this.step = 3;
+            },
+
             goToStep4() {
-                this.saveDraft();
+                this.maxReachedStep = Math.max(this.maxReachedStep, 3);
                 if (!this.isLoggedIn) {
+                    this.saveDraft(true);
                     authModal = true;
                     return;
                 }
+                this.maxReachedStep = 4;
+                this.saveDraft(false);
                 this.step = 4;
             },
 
@@ -288,7 +382,7 @@
                     </ul>
                 </div>
 
-                <form method="POST" action="{{ route('public.booking.store') }}" class="space-y-5">
+                <form method="POST" action="{{ route('public.booking.store') }}" @submit="localStorage.removeItem('luxstay_booking_draft')" class="space-y-5">
                     @csrf
 
                     <!-- Paso 1 -->
@@ -314,7 +408,7 @@
                         </div>
                         <div class="text-xs text-slate-500">Estadía seleccionada: <strong x-text="nights"></strong> noche(s).</div>
                         <div class="flex justify-end">
-                            <button type="button" @click="saveDraft(); step = 2" class="btn btn-primary w-full sm:w-auto">Ver Habitaciones Disponibles →</button>
+                            <button type="button" @click="goToStep2()" class="btn btn-primary w-full sm:w-auto">Ver Habitaciones Disponibles →</button>
                         </div>
                     </div>
 
@@ -359,7 +453,7 @@
 
                         <div class="flex flex-col-reverse sm:flex-row justify-between gap-2">
                             <button type="button" @click="step = 1" class="btn btn-ghost w-full sm:w-auto">← Atrás</button>
-                            <button type="button" @click="saveDraft(); step = 3" class="btn btn-primary w-full sm:w-auto">Personalizar Servicios →</button>
+                            <button type="button" @click="goToStep3()" class="btn btn-primary w-full sm:w-auto">Personalizar Servicios →</button>
                         </div>
                     </div>
 
@@ -622,7 +716,7 @@
                 <input type="email" name="email" required placeholder="Correo electrónico *" class="input input-bordered input-sm w-full">
                 <input type="password" name="password" required minlength="6" placeholder="Contraseña (mín. 6 caracteres) *" class="input input-bordered input-sm w-full">
                 <input type="password" name="password_confirmation" required minlength="6" placeholder="Confirmar contraseña *" class="input input-bordered input-sm w-full">
-                <button type="submit" class="btn btn-neutral btn-sm w-full">Registrarme y Continuar al Paso 4</button>
+                <button type="submit" class="btn btn-neutral btn-sm w-full">Registrarme y Continuar</button>
             </form>
         </div>
     </div>
