@@ -19,7 +19,7 @@
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col" x-data="{ authModal: false, authTab: 'register' }">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col" x-data="{ authModal: false, authTab: 'register', openHeaderAuth() { try { const d = JSON.parse(localStorage.getItem('luxstay_booking_draft') || '{}'); d.readyForAuthStep4 = false; localStorage.setItem('luxstay_booking_draft', JSON.stringify(d)); } catch (e) {} this.authTab = 'login'; this.authModal = true; } }">
 
     <!-- Navbar Público Responsivo -->
     <header class="bg-slate-900 text-white px-3 sm:px-6 lg:px-12 py-2.5 shadow-lg sticky top-0 z-40">
@@ -41,15 +41,7 @@
                         <button class="btn btn-ghost btn-xs text-rose-300 px-1.5">Salir</button>
                     </form>
                 @else
-                    <button @click="
-                        try {
-                            const d = JSON.parse(localStorage.getItem('luxstay_booking_draft') || '{}');
-                            d.readyForAuthStep4 = false;
-                            localStorage.setItem('luxstay_booking_draft', JSON.stringify(d));
-                        } catch (e) {}
-                        authModal = true;
-                        authTab = 'login';
-                    " class="btn btn-outline btn-xs text-white border-slate-600 px-2">
+                    <button type="button" @click="openHeaderAuth()" class="btn btn-outline btn-xs text-white border-slate-600 px-2">
                         <span class="sm:hidden">Entrar</span>
                         <span class="hidden sm:inline">Iniciar Sesión / Registrarse</span>
                     </button>
