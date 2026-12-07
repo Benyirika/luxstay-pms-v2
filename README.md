@@ -1,58 +1,109 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# LuxStay PMS v2 — Sistema multisucursal de gestión hotelera
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistema de gestión hotelera (PMS) para una cadena con tres sedes en el Valle Sagrado: **Cusco, Písac y Ollantaytambo**. Cubre todo el ciclo de una estadía, desde la reserva en línea hasta el check-out y la limpieza de la habitación. Cada sede trabaja con sus propios datos y permisos.
 
-## About Laravel
+![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white)
+![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![PHPUnit](https://img.shields.io/badge/PHPUnit-86_tests-3C9CD7)
+![Docker](https://img.shields.io/badge/Docker-Railway-2496ED?logo=docker&logoColor=white)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Funcionalidades
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Portal público
+- **Reservas en línea** con un asistente de varios pasos. Valida la capacidad de la habitación y limita los servicios extra.
+- **Registro e inicio de sesión de clientes**, con correo y DNI o con **Google OAuth** (Laravel Socialite).
+- **Libro de Reclamaciones virtual** según la normativa **INDECOPI**: datos completos del consumidor, apoderado obligatorio para menores de edad y plazo de respuesta de 15 días hábiles.
 
-## Learning Laravel
+### Recepción
+- Confirmación de prerreservas web y registro de huéspedes que llegan sin reserva, con escaneo del documento de identidad.
+- **Check-in / check-out**, cambio de habitación, servicios extra y pagos en **PEN, USD y EUR** con hasta tres pagadores.
+- Cancelaciones con penalidad escalonada y transiciones de estado controladas.
+- Registro de daños con **acta firmada digitalmente** y **ficha policial en PDF**.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### Housekeeping (PWA móvil)
+- App instalable en el celular que muestra solo las habitaciones de la sede del trabajador.
+- Marcado de habitaciones limpias, reportes de mantenimiento que bloquean la habitación hasta resolverse y gestión de objetos perdidos.
+- Sincronización **en tiempo real** con recepción mediante WebSockets (Laravel Reverb + Echo).
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### Administración
+- Dashboard de analítica por sede y global (día, semana, mes) con ApexCharts.
+- Gestión de usuarios y roles: crear, suspender y asignar sede.
+- **Tipo de cambio SUNAT** sincronizado automáticamente (comando programado con verificaciones a las 06:00 y 12:00). Las tasas pasan por un flujo de aprobación auditado.
+- Catálogo de servicios extra con límites configurables.
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Seguridad
 
-## Agentic Development
+- **RBAC** con `spatie/laravel-permission`, con 4 roles: admin, recepción, housekeeping y cliente.
+- **Aislamiento por sede**: un usuario no puede operar reservas ni habitaciones de otra sucursal.
+- Protección CSRF, **rate limiting** contra fuerza bruta (HTTP 429), cabeceras `no-store` en paneles internos y sesión invalidada al cerrar sesión.
+- Paneles de admin y recepción bloqueados en dispositivos móviles. Solo housekeeping opera desde el celular.
+- **Bitácora de auditoría** con `spatie/laravel-activitylog`.
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Pruebas automatizadas
+
+**86 pruebas de feature e integración con PHPUnit 12.** Cubren reservas públicas, recepción, housekeeping, administración, el libro de reclamaciones, la autenticación y la seguridad.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php artisan test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+| Suite | Qué valida |
+|---|---|
+| `PublicBookingTest` | Asistente de reservas, registro de clientes, Google OAuth, límites de capacidad |
+| `ReceptionOperationsTest` | Ciclo completo de estadía, pagos multimoneda, penalidades, transiciones de estado |
+| `HousekeepingOperationsTest` | PWA por sede, limpieza, mantenimiento, objetos perdidos |
+| `AdminPanelTest` | Métricas, usuarios, aprobación de tipos de cambio, servicios extra |
+| `ComplaintsBookTest` | Campos INDECOPI, menores con apoderado, respuesta oficial |
+| `LuxStaySecurityTest` / `StaffAuthenticationTest` | CSRF, fuerza bruta, RBAC, bloqueo móvil, sesiones |
 
-## Contributing
+## Stack técnico
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Capa | Tecnologías |
+|---|---|
+| Backend | PHP 8.3, Laravel 13, Eloquent ORM, Laravel Reverb, Socialite, colas en base de datos |
+| Frontend | Blade, Alpine.js, Tailwind CSS 4, DaisyUI 5, Vite 8, ApexCharts, SweetAlert2, FilePond |
+| PWA | vite-plugin-pwa, Workbox |
+| Base de datos | MySQL (producción y pruebas), SQLite (desarrollo) |
+| Paquetes | spatie/laravel-permission, spatie/laravel-activitylog, barryvdh/laravel-dompdf, simple-qrcode, intervention/image |
+| Despliegue | Docker (PHP 8.3 + Node 20) en Railway |
 
-## Code of Conduct
+## Arquitectura
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+El código está organizado **por dominios**, con la lógica de negocio separada de los controladores:
 
-## Security Vulnerabilities
+```
+app/
+├── Domain/
+│   ├── Finance/        # Tipos de cambio SUNAT, pagos
+│   ├── Hotel/          # Sedes, habitaciones, tipos, servicios extra
+│   ├── Incidents/      # Daños, mantenimiento, objetos perdidos
+│   └── Reservations/   # Reservas, huéspedes, estados
+├── Http/Controllers/   # Admin, Recepción, Housekeeping/Público, Auth
+├── Events/             # HotelOperationsUpdated (broadcast en tiempo real)
+└── Console/Commands/   # luxstay:sync-rates (SUNAT)
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Instalación local
 
-## License
+Requisitos: PHP 8.3, Composer, Node 20 y MySQL (por ejemplo, con Laragon).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+git clone https://github.com/Benyirika/luxstay-pms-v2.git
+cd luxstay-pms-v2
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+composer run dev
+```
+
+Para ejecutar las pruebas, crea antes la base de datos `luxstay_v2_test` en MySQL.
+
+## Autor
+
+**Daniel Prado Farfán**, estudiante de Ingeniería de Sistemas e Informática en la Universidad Continental (Cusco, Perú).
+GitHub: [@Benyirika](https://github.com/Benyirika)
