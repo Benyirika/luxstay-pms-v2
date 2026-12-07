@@ -8,6 +8,8 @@ Sistema de gestión hotelera (PMS) para una cadena con tres sedes en el Valle Sa
 ![PHPUnit](https://img.shields.io/badge/PHPUnit-86_tests-3C9CD7)
 ![Docker](https://img.shields.io/badge/Docker-Railway-2496ED?logo=docker&logoColor=white)
 
+**🔗 Demo en vivo:** https://luxstay-pms-v2-production.up.railway.app
+
 ---
 
 ## Funcionalidades
