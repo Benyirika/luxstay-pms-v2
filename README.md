@@ -6,9 +6,9 @@ Sistema de gestión hotelera (PMS) para una cadena con tres sedes en el Valle Sa
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
 ![Tailwind](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![PHPUnit](https://img.shields.io/badge/PHPUnit-86_tests-3C9CD7)
-![Docker](https://img.shields.io/badge/Docker-Railway-2496ED?logo=docker&logoColor=white)
+![Oracle Cloud](https://img.shields.io/badge/Oracle_Cloud-Ubuntu_24.04-C74634)
 
-**🔗 Demo en vivo:** https://luxstay-pms-v2-production.up.railway.app
+**🔗 Demo en vivo:** https://luxstay-demo.duckdns.org
 
 ---
 
@@ -70,7 +70,7 @@ php artisan test
 | PWA | vite-plugin-pwa, Workbox |
 | Base de datos | MySQL (producción y pruebas), SQLite (desarrollo) |
 | Paquetes | spatie/laravel-permission, spatie/laravel-activitylog, barryvdh/laravel-dompdf, simple-qrcode, intervention/image |
-| Despliegue | Docker (PHP 8.3 + Node 20) en Railway |
+| Despliegue | Oracle Cloud (Ubuntu 24.04, Caddy, PHP-FPM 8.3 y MySQL); Dockerfile compatible con Railway |
 
 ## Arquitectura
 
